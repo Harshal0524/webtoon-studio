@@ -1,0 +1,70 @@
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from app.api.vision import router as vision_router
+from app.api.story import router as story_router
+from app.api.production import router as production_router
+
+import httpx
+
+from app.schemas.chat import ChatRequest, ChatResponse
+from app.services.ollama import generate_response
+
+
+app = FastAPI(
+    title="Webtoon Studio API",
+    description="AI-powered Webtoon-to-Anime production platform",
+    version="0.1.0",
+)
+
+app.include_router(vision_router)
+app.include_router(story_router)
+app.include_router(production_router)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.get("/")
+async def root():
+    return {
+        "application": "Webtoon Studio",
+        "status": "running",
+        "version": "0.1.0",
+    }
+
+
+@app.get("/health")
+async def health():
+    return {"status": "healthy"}
+
+
+@app.post("/api/ai/chat", response_model=ChatResponse)
+async def ai_chat(request: ChatRequest):
+    try:
+        result = await generate_response(
+            prompt=request.prompt,
+            model=request.model,
+            system=request.system,
+        )
+
+        return ChatResponse(
+            model=request.model,
+            response=result,
+        )
+
+    except httpx.HTTPStatusError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Ollama error: {exc.response.text}",
+        )
+
+    except httpx.RequestError:
+        raise HTTPException(
+            status_code=503,
+            detail="Cannot communicate with Ollama.",
+        )

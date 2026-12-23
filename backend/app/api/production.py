@@ -1,0 +1,169 @@
+from uuid import uuid4, UUID
+
+import httpx
+
+from fastapi import APIRouter, HTTPException, UploadFile, File
+from pydantic import BaseModel, ValidationError
+from langgraph.types import Command
+
+from app.orchestration.director import (
+    open_director,
+    STORAGE_DIR,
+)
+
+
+router = APIRouter(
+    prefix="/api/production",
+    tags=["Production"],
+)
+
+
+class ApprovalRequest(BaseModel):
+    approved: bool
+
+
+@router.post("/start")
+async def start_production(
+    files: list[UploadFile] = File(...),
+):
+
+    if not 1 <= len(files) <= 4:
+        raise HTTPException(
+            status_code=400,
+            detail="Upload between 1 and 4 panels.",
+        )
+
+    images = []
+
+    for file in files:
+
+        if file.content_type not in [
+            "image/png",
+            "image/jpeg",
+            "image/webp",
+        ]:
+            raise HTTPException(
+                status_code=400,
+                detail="Unsupported image format.",
+            )
+
+        data = await file.read(10 * 1024 * 1024 + 1)
+
+        if not data or len(data) > 10 * 1024 * 1024:
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid image size.",
+            )
+
+        images.append((file.filename or "panel", data))
+
+    run_id = str(uuid4())
+
+    run_directory = STORAGE_DIR / run_id
+    run_directory.mkdir(parents=True, exist_ok=True)
+
+    sources = []
+
+    for index, (filename, data) in enumerate(images, start=1):
+
+        path = run_directory / f"panel_{index}.img"
+        path.write_bytes(data)
+
+        sources.append({
+            "filename": filename,
+            "path": str(path),
+        })
+
+    config = {
+        "configurable": {"thread_id": run_id}
+    }
+
+    try:
+        async with open_director() as director:
+
+            await director.ainvoke(
+                {
+                    "run_id": run_id,
+                    "sources": sources,
+                    "status": "processing",
+                },
+                config=config,
+            )
+
+            snapshot = await director.aget_state(config)
+
+        return {
+            "run_id": run_id,
+            "status": snapshot.values["status"],
+            "screenplay": snapshot.values["screenplay"],
+        }
+
+    except (httpx.HTTPError, ValidationError) as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Production {run_id} failed: {exc}",
+        )
+
+
+@router.get("/{run_id}")
+async def get_production(run_id: UUID):
+
+    config = {
+        "configurable": {"thread_id": str(run_id)}
+    }
+
+    async with open_director() as director:
+        snapshot = await director.aget_state(config)
+
+    if not snapshot.values:
+        raise HTTPException(
+            status_code=404,
+            detail="Production not found.",
+        )
+
+    return {
+        "run_id": str(run_id),
+        "status": snapshot.values.get("status"),
+        "screenplay": snapshot.values.get("screenplay"),
+        "approved": snapshot.values.get("approved"),
+    }
+
+
+@router.post("/{run_id}/review")
+async def review_production(
+    run_id: UUID,
+    request: ApprovalRequest,
+):
+
+    config = {
+        "configurable": {"thread_id": str(run_id)}
+    }
+
+    async with open_director() as director:
+
+        snapshot = await director.aget_state(config)
+
+        if not snapshot.values:
+            raise HTTPException(
+                status_code=404,
+                detail="Production not found.",
+            )
+
+        if not any(task.interrupts for task in snapshot.tasks):
+            raise HTTPException(
+                status_code=409,
+                detail="Production is not awaiting review.",
+            )
+
+        await director.ainvoke(
+            Command(resume=request.approved),
+            config=config,
+        )
+
+        snapshot = await director.aget_state(config)
+
+    return {
+        "run_id": str(run_id),
+        "status": snapshot.values["status"],
+        "approved": snapshot.values["approved"],
+    }
