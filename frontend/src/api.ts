@@ -26,6 +26,27 @@ export interface Production {
   status: string
   screenplay: Screenplay | null
   approved?: boolean | null
+  character_bible?: CharacterBible | null
+  characters_approved?: boolean | null
+  character_error?: string | null
+}
+
+export interface CharacterProfile {
+  character_id: string
+  name: string
+  aliases: string[]
+  hair: string
+  eyes: string
+  body_type: string
+  clothing: string
+  distinguishing_features: string[]
+  visual_description: string
+  source_panels: number[]
+  uncertainties: string[]
+}
+
+export interface CharacterBible {
+  characters: CharacterProfile[]
 }
 
 async function request<T>(
@@ -70,15 +91,14 @@ export function reviewProduction(
   runId: string,
   approved: boolean
 ) {
-  return request<{
-    run_id: string
-    status: string
-    approved: boolean
-  }>(`/api/production/${encodeURIComponent(runId)}/review`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ approved }),
-  })
+  return request<Production>(
+    `/api/production/${encodeURIComponent(runId)}/review`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ approved }),
+    }
+  )
 }

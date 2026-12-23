@@ -126,8 +126,10 @@ async def get_production(run_id: UUID):
         "status": snapshot.values.get("status"),
         "screenplay": snapshot.values.get("screenplay"),
         "approved": snapshot.values.get("approved"),
+        "character_bible": snapshot.values.get("character_bible"),
+        "characters_approved": snapshot.values.get("characters_approved"),
+        "character_error": snapshot.values.get("character_error"),
     }
-
 
 @router.post("/{run_id}/review")
 async def review_production(
@@ -161,9 +163,12 @@ async def review_production(
         )
 
         snapshot = await director.aget_state(config)
-
     return {
         "run_id": str(run_id),
-        "status": snapshot.values["status"],
-        "approved": snapshot.values["approved"],
+        "status": snapshot.values.get("status"),
+        "screenplay": snapshot.values.get("screenplay"),
+        "approved": snapshot.values.get("approved"),
+        "character_bible": snapshot.values.get("character_bible"),
+        "characters_approved": snapshot.values.get("characters_approved"),
+        "character_error": snapshot.values.get("character_error"),
     }

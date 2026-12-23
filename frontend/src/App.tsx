@@ -267,9 +267,90 @@ function App() {
             )}
           </section>
         )}
+
+        {production?.character_error && (
+          <div className="error"> Character generation failed: {production.character_error} </div>
+          )
+        }
+
+        {production?.character_bible && (
+          <section className="card">
+            <h2>Character Bible</h2>
+
+            <div className="character-grid">
+              {production.character_bible.characters.map(character => (
+                <article
+                  className="character-card"
+                  key={character.character_id}
+                >
+                  <span className="tag">
+                    {character.character_id}
+                  </span>
+
+                  <h2>{character.name}</h2>
+
+                  <p><strong>Hair:</strong> {character.hair}</p>
+                  <p><strong>Eyes:</strong> {character.eyes}</p>
+                  <p><strong>Body:</strong> {character.body_type}</p>
+                  <p><strong>Clothing:</strong> {character.clothing}</p>
+
+                  <h3>Distinguishing features</h3>
+
+                  <ul>
+                    {character.distinguishing_features.map((feature, i) => (
+                      <li key={i}>{feature}</li>
+                    ))}
+                  </ul>
+
+                  <h3>Visual description</h3>
+
+                  <p>{character.visual_description}</p>
+
+                  <p className="muted">
+                    Source panels: {character.source_panels.join(', ')}
+                  </p>
+
+                  {character.uncertainties.length > 0 && (
+                    <>
+                      <h3>Needs verification</h3>
+
+                      <ul>
+                        {character.uncertainties.map((item, i) => (
+                          <li key={i}>{item}</li>
+                        ))}
+                      </ul>
+                    </>
+                  )}
+                </article>
+              ))}
+            </div>
+
+            {production.status === 'awaiting_character_review' && (
+              <div className="actions">
+                <button
+                  className="approve"
+                  disabled={!!busy}
+                  onClick={() => handleReview(true)}
+                >
+                  Approve characters
+                </button>
+
+                <button
+                  className="reject"
+                  disabled={!!busy}
+                  onClick={() => handleReview(false)}
+                >
+                  Reject characters
+                </button>
+              </div>
+            )}
+          </section>
+        )}
       </main>
     </div>
   )
 }
 
 export default App
+
+

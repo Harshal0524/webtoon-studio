@@ -181,3 +181,43 @@ button:disabled {
     border-bottom: 1px solid #27272a;
   }
 }
+
+.character-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.character-card {
+  padding: 20px;
+  border: 1px solid #3f3f46;
+  border-radius: 12px;
+  background: #18181b;
+}
+
+.character-card h2 {
+  margin-top: 16px;
+  color: #c4b5fd;
+}
+
+.character-card h3 {
+  color: #a1a1aa;
+  font-size: 14px;
+}
+
+.awaiting_character_review {
+  background: #422c12;
+  color: #fbbf24;
+}
+
+.characters_approved {
+  background: #14532d;
+  color: #86efac;
+}
+
+.characters_rejected,
+.character_failed {
+  background: #450a0a;
+  color: #fca5a5;
+}
