@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.vision import router as vision_router
 from app.api.story import router as story_router
 from app.api.production import router as production_router
+from app.api.comfyui import router as comfyui_router
 
 import httpx
 
@@ -19,6 +20,7 @@ app = FastAPI(
 app.include_router(vision_router)
 app.include_router(story_router)
 app.include_router(production_router)
+app.include_router(comfyui_router)
 
 app.add_middleware(
     CORSMiddleware,

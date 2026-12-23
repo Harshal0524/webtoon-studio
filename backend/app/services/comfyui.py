@@ -1,0 +1,158 @@
+import asyncio
+import secrets
+import time
+
+import httpx
+
+
+COMFYUI_URL = "http://127.0.0.1:8188"
+CHECKPOINT = "sd_xl_base_1.0.safetensors"
+
+
+async def get_system_stats() -> dict:
+
+    async with httpx.AsyncClient(timeout=10.0) as client:
+
+        response = await client.get(
+            f"{COMFYUI_URL}/system_stats"
+        )
+
+        response.raise_for_status()
+
+        return response.json()
+
+
+def build_workflow(prompt: str) -> dict:
+
+    return {
+        "1": {
+            "class_type": "CheckpointLoaderSimple",
+            "inputs": {
+                "ckpt_name": CHECKPOINT
+            }
+        },
+        "2": {
+            "class_type": "CLIPTextEncode",
+            "inputs": {
+                "text": prompt,
+                "clip": ["1", 1]
+            }
+        },
+        "3": {
+            "class_type": "CLIPTextEncode",
+            "inputs": {
+                "text": (
+                    "blurry, low quality, distorted face, "
+                    "extra limbs, watermark, text"
+                ),
+                "clip": ["1", 1]
+            }
+        },
+        "4": {
+            "class_type": "EmptyLatentImage",
+            "inputs": {
+                "width": 768,
+                "height": 768,
+                "batch_size": 1
+            }
+        },
+        "5": {
+            "class_type": "KSampler",
+            "inputs": {
+                "seed": secrets.randbelow(2**32),
+                "steps": 20,
+                "cfg": 7.0,
+                "sampler_name": "euler",
+                "scheduler": "normal",
+                "denoise": 1.0,
+                "model": ["1", 0],
+                "positive": ["2", 0],
+                "negative": ["3", 0],
+                "latent_image": ["4", 0]
+            }
+        },
+        "6": {
+            "class_type": "VAEDecode",
+            "inputs": {
+                "samples": ["5", 0],
+                "vae": ["1", 2]
+            }
+        },
+        "7": {
+            "class_type": "SaveImage",
+            "inputs": {
+                "filename_prefix": "webtoon_studio/character",
+                "images": ["6", 0]
+            }
+        }
+    }
+
+
+async def generate_image(prompt: str) -> bytes:
+
+    workflow = build_workflow(prompt)
+
+    async with httpx.AsyncClient(timeout=60.0) as client:
+
+        response = await client.post(
+            f"{COMFYUI_URL}/prompt",
+            json={"prompt": workflow},
+        )
+
+        response.raise_for_status()
+
+        prompt_id = response.json()["prompt_id"]
+
+        deadline = time.monotonic() + 600
+
+        while time.monotonic() < deadline:
+
+            history_response = await client.get(
+                f"{COMFYUI_URL}/history/{prompt_id}"
+            )
+
+            history_response.raise_for_status()
+
+            history = history_response.json()
+
+            if prompt_id in history:
+
+                record = history[prompt_id]
+
+                status = record.get("status", {})
+
+                if status.get("status_str") == "error":
+                    raise RuntimeError(
+                        f"ComfyUI generation failed: {status}"
+                    )
+
+                images = (
+                    record
+                    .get("outputs", {})
+                    .get("7", {})
+                    .get("images", [])
+                )
+
+                if not images:
+                    raise RuntimeError(
+                        "Workflow completed without an output image."
+                    )
+
+                image = images[0]
+
+                image_response = await client.get(
+                    f"{COMFYUI_URL}/view",
+                    params={
+                        "filename": image["filename"],
+                        "subfolder": image.get("subfolder", ""),
+                        "type": image.get("type", "output"),
+                    }
+                )
+
+                image_response.raise_for_status()
+
+                return image_response.content
+
+            await asyncio.sleep(1)
+
+    raise TimeoutError("ComfyUI generation timed out.")
