@@ -1,9 +1,11 @@
 import httpx
 
+from app.services.gpu_scheduler import gpu_scheduler
+
 OLLAMA_URL = "http://localhost:11434"
 
 
-async def generate_response(
+async def _generate_response(
     prompt: str,
     model: str = "qwen3:4b",
     system: str | None = None,
@@ -38,3 +40,19 @@ async def generate_response(
 
         response.raise_for_status()
         return response.json()["response"]
+
+async def generate_response(
+    prompt: str,
+    model: str = "qwen3:4b",
+    system: str | None = None,
+    response_format: dict | None = None,
+) -> str:
+
+    async with gpu_scheduler.reserve("ollama"):
+
+        return await _generate_response(
+            prompt=prompt,
+            model=model,
+            system=system,
+            response_format=response_format,
+        )

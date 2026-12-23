@@ -4,6 +4,7 @@ import time
 
 import httpx
 
+from app.services.gpu_scheduler import gpu_scheduler
 
 COMFYUI_URL = "http://127.0.0.1:8188"
 CHECKPOINT = "sd_xl_base_1.0.safetensors"
@@ -88,7 +89,7 @@ def build_workflow(prompt: str) -> dict:
     }
 
 
-async def generate_image(prompt: str) -> bytes:
+async def _generate_image(prompt: str) -> bytes:
 
     workflow = build_workflow(prompt)
 
@@ -156,3 +157,9 @@ async def generate_image(prompt: str) -> bytes:
             await asyncio.sleep(1)
 
     raise TimeoutError("ComfyUI generation timed out.")
+
+async def generate_image(prompt: str) -> bytes:
+
+    async with gpu_scheduler.reserve("comfyui"):
+
+        return await _generate_image(prompt)

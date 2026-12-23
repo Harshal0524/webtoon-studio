@@ -10,6 +10,12 @@ import httpx
 from app.schemas.chat import ChatRequest, ChatResponse
 from app.services.ollama import generate_response
 
+from fastapi import Request
+from fastapi.responses import JSONResponse
+
+from app.api.gpu import router as gpu_router
+from app.services.gpu_scheduler import GPUUnavailable
+
 
 app = FastAPI(
     title="Webtoon Studio API",
@@ -21,6 +27,7 @@ app.include_router(vision_router)
 app.include_router(story_router)
 app.include_router(production_router)
 app.include_router(comfyui_router)
+app.include_router(gpu_router)
 
 app.add_middleware(
     CORSMiddleware,
@@ -70,3 +77,14 @@ async def ai_chat(request: ChatRequest):
             status_code=503,
             detail="Cannot communicate with Ollama.",
         )
+
+@app.exception_handler(GPUUnavailable)
+async def gpu_unavailable_handler(
+    request: Request,
+    exc: GPUUnavailable,
+):
+
+    return JSONResponse(
+        status_code=503,
+        content={"detail": str(exc)},
+    )
