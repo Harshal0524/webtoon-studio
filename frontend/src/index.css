@@ -1,0 +1,183 @@
+:root {
+  font-family: Inter, system-ui, sans-serif;
+  color: #e4e4e7;
+  background: #09090b;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+.studio {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  min-height: 100vh;
+}
+
+.sidebar {
+  background: #111113;
+  border-right: 1px solid #27272a;
+  padding: 24px;
+}
+
+.sidebar h2 {
+  font-size: 20px;
+  color: #a78bfa;
+}
+
+.nav {
+  padding: 12px;
+  margin-bottom: 6px;
+  border-radius: 8px;
+  color: #a1a1aa;
+}
+
+.nav.active {
+  background: #27223b;
+  color: #c4b5fd;
+}
+
+main {
+  padding: 36px;
+  width: 100%;
+  max-width: 1200px;
+}
+
+.card {
+  background: #111113;
+  border: 1px solid #27272a;
+  border-radius: 12px;
+  padding: 24px;
+  margin: 24px 0;
+}
+
+.card h2 {
+  margin-top: 0;
+}
+
+.muted {
+  color: #a1a1aa;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+input {
+  background: #18181b;
+  color: #e4e4e7;
+  border: 1px solid #3f3f46;
+  border-radius: 8px;
+  padding: 12px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+button {
+  background: #27272a;
+  color: #fafafa;
+  padding: 10px 16px;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+button:hover:not(:disabled) {
+  filter: brightness(1.2);
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.primary {
+  background: #7c3aed;
+  margin-top: 20px;
+  display: block;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.file-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid #27272a;
+  overflow-wrap: anywhere;
+}
+
+.scene {
+  border: 1px solid #27272a;
+  border-radius: 8px;
+  padding: 20px;
+  margin-bottom: 16px;
+}
+
+.dialogue {
+  border-left: 3px solid #8b5cf6;
+  padding-left: 12px;
+  color: #d4d4d8;
+}
+
+.tag, .status {
+  display: inline-block;
+  background: #27272a;
+  padding: 6px 12px;
+  border-radius: 6px;
+}
+
+.awaiting_review {
+  background: #422c12;
+  color: #fbbf24;
+}
+
+.approved, .approve {
+  background: #14532d;
+  color: #86efac;
+}
+
+.rejected, .reject {
+  background: #450a0a;
+  color: #fca5a5;
+}
+
+.loading {
+  padding: 16px;
+  background: #27223b;
+  color: #c4b5fd;
+  border-radius: 8px;
+}
+
+.error {
+  padding: 16px;
+  background: #450a0a;
+  color: #fca5a5;
+  border-radius: 8px;
+}
+
+@media (max-width: 760px) {
+  .studio {
+    grid-template-columns: 1fr;
+  }
+
+  main {
+    padding: 20px;
+  }
+
+  .sidebar {
+    border-right: none;
+    border-bottom: 1px solid #27272a;
+  }
+}
