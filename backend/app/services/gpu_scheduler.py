@@ -189,12 +189,11 @@ class GPUScheduler:
 
             if engine == "ollama":
                 await self.release_comfyui(client)
-
             elif engine == "comfyui":
-                await self.wait_for_comfyui(client)
                 await self.release_ollama(client)
-
-        await self.wait_for_memory(engine)
+                await self.wait_for_comfyui(client)
+                await self.release_comfyui(client)
+                await self.wait_for_memory(engine)
 
     @asynccontextmanager
     async def reserve(self, engine: str):

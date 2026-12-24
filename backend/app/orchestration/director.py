@@ -13,12 +13,59 @@ from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from app.orchestration.state import ProductionState
 from app.agents.story import StoryAgent
 
+from app.agents.art import ArtAgent
+from app.services.gpu_scheduler import GPUUnavailable
+
+from app.agents.storyboard import StoryboardAgent
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 STORAGE_DIR = PROJECT_ROOT / "storage" / "production"
 
 story_agent = StoryAgent()
 character_agent = CharacterAgent()
+art_agent = ArtAgent()
+storyboard_agent = StoryboardAgent()
+
+async def storyboard_node(state: ProductionState) -> dict:
+
+    try:
+        result = await storyboard_agent.run(
+            screenplay=state["screenplay"],
+            character_bible=state["character_bible"],
+        )
+
+        return {
+            "storyboard": result,
+            "status": "awaiting_storyboard_review",
+        }
+
+    except (
+        httpx.HTTPError,
+        GPUUnavailable,
+        ValidationError,
+        ValueError,
+    ) as exc:
+
+        return {
+            "status": "storyboard_failed",
+            "storyboard_error": str(exc),
+        }
+
+def storyboard_review_node(state: ProductionState) -> dict:
+
+    approved = interrupt({
+        "message": "Please review the cinematic storyboard.",
+        "storyboard": state["storyboard"],
+    })
+
+    return {
+        "storyboard_approved": approved,
+        "status": (
+            "storyboard_approved"
+            if approved
+            else "storyboard_rejected"
+        ),
+    }
 
 async def story_node(state: ProductionState) -> dict:
 
@@ -96,18 +143,71 @@ def character_review_node(state: ProductionState) -> dict:
         ),
     }
 
+async def art_node(state: ProductionState) -> dict:
+
+    try:
+        run_id = state["run_id"]
+
+        bible = await art_agent.run(
+            character_bible=state["character_bible"],
+            run_id=run_id,
+            run_directory=STORAGE_DIR / run_id,
+        )
+
+        return {
+            "character_bible": bible,
+            "status": "awaiting_art_review",
+        }
+
+    except (
+        httpx.HTTPError,
+        GPUUnavailable,
+        RuntimeError,
+        TimeoutError,
+        OSError,
+        ValueError,
+    ) as exc:
+
+        return {
+            "status": "art_failed",
+            "art_error": str(exc),
+        }
+
+def art_review_node(state: ProductionState) -> dict:
+
+    approved = interrupt({
+        "message": "Please review the generated character artwork.",
+        "character_bible": state["character_bible"],
+    })
+
+    return {
+        "art_approved": approved,
+        "status": (
+            "art_approved"
+            if approved
+            else "art_rejected"
+        ),
+    }
 def build_graph(checkpointer):
 
     graph = StateGraph(ProductionState)
 
     graph.add_node("story", story_node)
     graph.add_node("review", review_node)
+
     graph.add_node("character", character_node)
     graph.add_node("character_review", character_review_node)
+
+    graph.add_node("art", art_node)
+    graph.add_node("art_review", art_review_node)
 
     graph.add_edge(START, "story")
     graph.add_edge("story", "review")
 
+    graph.add_node("storyboard", storyboard_node)
+    graph.add_node("storyboard_review", storyboard_review_node)
+
+    # Screenplay approval
     graph.add_conditional_edges(
         "review",
         lambda state: (
@@ -119,6 +219,7 @@ def build_graph(checkpointer):
         },
     )
 
+    # Character generation
     graph.add_conditional_edges(
         "character",
         lambda state: (
@@ -132,7 +233,61 @@ def build_graph(checkpointer):
         },
     )
 
-    graph.add_edge("character_review", END)
+    # Character approval
+    graph.add_conditional_edges(
+        "character_review",
+        lambda state: (
+            "art"
+            if state.get("characters_approved")
+            else "end"
+        ),
+        {
+            "art": "art",
+            "end": END,
+        },
+    )
+
+    # Artwork generation
+    graph.add_conditional_edges(
+        "art",
+        lambda state: (
+            "end"
+            if state["status"] == "art_failed"
+            else "review"
+        ),
+        {
+            "end": END,
+            "review": "art_review",
+        },
+    )
+
+    graph.add_conditional_edges(
+        "art_review",
+        lambda state: (
+            "storyboard"
+            if state.get("art_approved")
+            else "end"
+        ),
+        {
+            "storyboard": "storyboard",
+            "end": END,
+        },
+    )
+
+    graph.add_conditional_edges(
+        "storyboard",
+        lambda state: (
+            "end"
+            if state["status"] == "storyboard_failed"
+            else "review"
+        ),
+        {
+            "end": END,
+            "review": "storyboard_review",
+        },
+    )
+
+    graph.add_edge("storyboard_review", END)
 
     return graph.compile(checkpointer=checkpointer)
 

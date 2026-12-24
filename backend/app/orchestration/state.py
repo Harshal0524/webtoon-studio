@@ -8,7 +8,14 @@ class ProductionState(TypedDict, total=False):
     screenplay: dict
     status: str
     approved: bool
-    
+
     character_bible: dict
     characters_approved: bool
     character_error: str
+
+    art_approved: bool
+    art_error: str
+
+    storyboard: dict
+    storyboard_approved: bool
+    storyboard_error: str

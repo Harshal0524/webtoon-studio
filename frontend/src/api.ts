@@ -29,6 +29,11 @@ export interface Production {
   character_bible?: CharacterBible | null
   characters_approved?: boolean | null
   character_error?: string | null
+  art_approved?: boolean | null
+  art_error?: string | null
+  storyboard?: Storyboard | null
+  storyboard_approved?: boolean | null
+  storyboard_error?: string | null
 }
 
 export interface CharacterProfile {
@@ -43,10 +48,33 @@ export interface CharacterProfile {
   visual_description: string
   source_panels: number[]
   uncertainties: string[]
+  portrait_url?: string
+  image_prompt?: string
 }
 
 export interface CharacterBible {
   characters: CharacterProfile[]
+}
+
+export interface StoryboardShot {
+  shot_id: string
+  scene_number: number
+  shot_type: string
+  character_ids: string[]
+  duration_seconds: number
+  source_panels: number[]
+  action: string
+  camera_movement: string
+  dialogue: Dialogue[]
+  keyframe_prompt: string
+  motion_prompt: string
+  reference_images: string[]
+}
+
+export interface Storyboard {
+  shots: StoryboardShot[]
+  total_shots: number
+  total_duration: number
 }
 
 async function request<T>(

@@ -221,3 +221,151 @@ button:disabled {
   background: #450a0a;
   color: #fca5a5;
 }
+
+.character-portrait {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  object-fit: contain;
+  background: #ffffff;
+  border-radius: 8px;
+  margin-top: 14px;
+  border: 1px solid #3f3f46;
+}
+
+.character-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 1 / 1;
+  border: 1px dashed #3f3f46;
+  border-radius: 8px;
+  background: #111113;
+  color: #71717a;
+  margin-top: 14px;
+  font-size: 14px;
+}
+
+.awaiting_art_review {
+  background: #422c12;
+  color: #fbbf24;
+}
+
+.art_approved {
+  background: #14532d;
+  color: #86efac;
+}
+
+.art_rejected,
+.art_failed {
+  background: #450a0a;
+  color: #fca5a5;
+}
+.storyboard-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.storyboard-summary > div {
+  background: #18181b;
+  border: 1px solid #27272a;
+  border-radius: 10px;
+  padding: 16px 24px;
+  min-width: 160px;
+}
+
+.storyboard-summary h2 {
+  margin: 8px 0 0;
+  color: #c4b5fd;
+}
+
+.shot-timeline {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  padding-bottom: 8px;
+  margin-bottom: 24px;
+}
+
+.timeline-shot {
+  flex-basis: 0;
+  min-width: 90px;
+  padding: 12px;
+  background: #31245c;
+  border-radius: 6px;
+  color: #ddd6fe;
+  font-size: 13px;
+}
+
+.timeline-shot:nth-child(3n + 2) {
+  background: #1e3a5f;
+}
+
+.timeline-shot:nth-child(3n + 3) {
+  background: #134e4a;
+}
+
+.timeline-shot small {
+  display: block;
+  margin-top: 4px;
+  opacity: 0.7;
+}
+
+.storyboard-grid {
+  display: grid;
+  grid-template-columns:
+    repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.shot-card {
+  background: #18181b;
+  border: 1px solid #3f3f46;
+  border-radius: 12px;
+  padding: 20px;
+  overflow-wrap: anywhere;
+}
+
+.shot-references {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.shot-references img {
+  width: 100px;
+  aspect-ratio: 1;
+  object-fit: contain;
+  border-radius: 8px;
+  background: white;
+}
+
+.shot-card details {
+  background: #111113;
+  border-radius: 8px;
+  padding: 12px;
+  margin: 10px 0;
+}
+
+.shot-card summary {
+  cursor: pointer;
+  color: #c4b5fd;
+}
+
+.awaiting_storyboard_review {
+  background: #422c12;
+  color: #fbbf24;
+}
+
+.storyboard_approved {
+  background: #14532d;
+  color: #86efac;
+}
+
+.storyboard_rejected,
+.storyboard_failed {
+  background: #450a0a;
+  color: #fca5a5;
+}

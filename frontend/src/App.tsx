@@ -73,7 +73,11 @@ function App() {
   async function handleReview(approved: boolean) {
     if (!production) return
 
-    setBusy('Saving decision...')
+    setBusy(
+      approved && production.status === 'awaiting_character_review'
+        ? 'Generating character artwork. This may take several minutes...'
+        : 'Saving decision...'
+)
     setError('')
 
     try {
@@ -287,6 +291,19 @@ function App() {
                     {character.character_id}
                   </span>
 
+                  {character.portrait_url ? (
+                    <img
+                      className="character-portrait"
+                      src={character.portrait_url}
+                      alt={character.name}
+                      loading="lazy"
+                    />
+                  ) : (
+                    <div className="character-placeholder">
+                      No artwork generated yet
+                    </div>
+                  )}
+
                   <h2>{character.name}</h2>
 
                   <p><strong>Hair:</strong> {character.hair}</p>
@@ -323,6 +340,25 @@ function App() {
                   )}
                 </article>
               ))}
+              {production.status === 'awaiting_art_review' && (
+                <div className="actions">
+                  <button
+                    className="approve"
+                    disabled={!!busy}
+                    onClick={() => handleReview(true)}
+                  >
+                    Approve artwork
+                  </button>
+
+                  <button
+                    className="reject"
+                    disabled={!!busy}
+                    onClick={() => handleReview(false)}
+                  >
+                    Reject artwork
+                  </button>
+                </div>
+              )}
             </div>
 
             {production.status === 'awaiting_character_review' && (
@@ -341,6 +377,127 @@ function App() {
                   onClick={() => handleReview(false)}
                 >
                   Reject characters
+                </button>
+              </div>
+            )}
+          </section>
+        )}
+        {production?.art_error && (
+          <div className="error">
+            Artwork generation failed: {production.art_error}
+          </div>
+        )}
+        
+        {production?.storyboard_error && (
+          <div className="error">
+            Storyboard generation failed:
+            {production.storyboard_error}
+          </div>
+        )}
+
+        {production?.storyboard && (
+          <section className="card">
+            <h2>Storyboard</h2>
+
+            <div className="storyboard-summary">
+              <div>
+                <span className="muted">Total shots</span>
+                <h2>{production.storyboard.total_shots}</h2>
+              </div>
+
+              <div>
+                <span className="muted">Estimated duration</span>
+                <h2>{production.storyboard.total_duration}s</h2>
+              </div>
+            </div>
+
+            <div className="shot-timeline">
+              {production.storyboard.shots.map(shot => (
+                <div
+                  className="timeline-shot"
+                  key={shot.shot_id}
+                  style={{ flexGrow: shot.duration_seconds }}
+                >
+                  {shot.shot_id}
+                  <small>{shot.duration_seconds}s</small>
+                </div>
+              ))}
+            </div>
+
+            <div className="storyboard-grid">
+              {production.storyboard.shots.map(shot => (
+                <article
+                  className="shot-card"
+                  key={shot.shot_id}
+                >
+                  <span className="tag">{shot.shot_id}</span>
+
+                  <h3>Scene {shot.scene_number}</h3>
+
+                  <p className="muted">
+                    {shot.shot_type.replaceAll('_', ' ')} ·
+                    {' '}{shot.duration_seconds} seconds
+                  </p>
+
+                  {shot.reference_images.length > 0 && (
+                    <div className="shot-references">
+                      {shot.reference_images.map((url, index) => (
+                        <img
+                          key={index}
+                          src={url}
+                          alt="Approved character reference"
+                        />
+                      ))}
+                    </div>
+                  )}
+
+                  <p>
+                    <strong>Action:</strong> {shot.action}
+                  </p>
+
+                  <p>
+                    <strong>Camera:</strong> {shot.camera_movement}
+                  </p>
+
+                  {shot.dialogue.map((line, index) => (
+                    <p className="dialogue" key={index}>
+                      <strong>{line.speaker}:</strong> {line.line}
+                    </p>
+                  ))}
+
+                  <details>
+                    <summary>Keyframe prompt</summary>
+                    <p>{shot.keyframe_prompt}</p>
+                  </details>
+
+                  <details>
+                    <summary>Motion prompt</summary>
+                    <p>{shot.motion_prompt}</p>
+                  </details>
+
+                  <p className="muted">
+                    Source panels: {shot.source_panels.join(', ')}
+                  </p>
+                </article>
+              ))}
+            </div>
+
+            {production.status === 'awaiting_storyboard_review' && (
+              <div className="actions">
+                <button
+                  className="approve"
+                  disabled={!!busy}
+                  onClick={() => handleReview(true)}
+                >
+                  Approve storyboard
+                </button>
+
+                <button
+                  className="reject"
+                  disabled={!!busy}
+                  onClick={() => handleReview(false)}
+                >
+                  Reject storyboard
                 </button>
               </div>
             )}

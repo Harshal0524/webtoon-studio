@@ -1,10 +1,13 @@
 from uuid import uuid4, UUID
 
 import httpx
+import re
 
 from fastapi import APIRouter, HTTPException, UploadFile, File
 from pydantic import BaseModel, ValidationError
 from langgraph.types import Command
+
+from fastapi.responses import FileResponse
 
 from app.orchestration.director import (
     open_director,
@@ -129,6 +132,11 @@ async def get_production(run_id: UUID):
         "character_bible": snapshot.values.get("character_bible"),
         "characters_approved": snapshot.values.get("characters_approved"),
         "character_error": snapshot.values.get("character_error"),
+        "art_approved": snapshot.values.get("art_approved"),
+        "art_error": snapshot.values.get("art_error"),
+        "storyboard": snapshot.values.get("storyboard"),
+        "storyboard_approved": snapshot.values.get("storyboard_approved"),
+        "storyboard_error": snapshot.values.get("storyboard_error"),
     }
 
 @router.post("/{run_id}/review")
@@ -171,4 +179,42 @@ async def review_production(
         "character_bible": snapshot.values.get("character_bible"),
         "characters_approved": snapshot.values.get("characters_approved"),
         "character_error": snapshot.values.get("character_error"),
+        "art_approved": snapshot.values.get("art_approved"),
+        "art_error": snapshot.values.get("art_error"),
+        "storyboard": snapshot.values.get("storyboard"),
+        "storyboard_approved": snapshot.values.get("storyboard_approved"),
+        "storyboard_error": snapshot.values.get("storyboard_error"),
     }
+
+@router.get("/{run_id}/characters/{character_id}/image")
+async def get_character_image(
+    run_id: UUID,
+    character_id: str,
+):
+
+    if not re.fullmatch(
+        r"char_[0-9]{3,}",
+        character_id,
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid character ID.",
+        )
+
+    image_path = (
+        STORAGE_DIR
+        / str(run_id)
+        / "characters"
+        / f"{character_id}.png"
+    )
+
+    if not image_path.is_file():
+        raise HTTPException(
+            status_code=404,
+            detail="Character image not found.",
+        )
+
+    return FileResponse(
+        path=image_path,
+        media_type="image/png",
+    )
