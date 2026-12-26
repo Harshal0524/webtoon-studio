@@ -67,3 +67,5 @@ The tests include mock ComfyUI image/video calls, exact and explicitly selected 
 For the optional built-in Animagine, IP-Adapter and Wan2.2 integrations, see [visual engines](visual-engines.md).
 
 For local dialogue, voice casting, Rhubarb mouth timing and dubbed previews, see [voice and dialogue](voice-and-dialogue.md).
+
+For final episode export, visual mouth animation, RIFE, Real-ESRGAN and mixing see [finishing guide](final-export.md).

@@ -1,0 +1,17 @@
+.finish-workspace fieldset { border: 1px solid #7775; border-radius: 8px; display: grid; gap: 10px; margin: 14px 0; padding: 12px; min-width: 0; }
+.finish-workspace legend { font-weight: 600; }
+.finish-readiness, .finish-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(150px,1fr)); gap: 12px; }
+.finish-readiness span { padding: 8px; border: 1px solid #7775; border-radius: 5px; }
+.finish-grid label, .rectangle-inputs label { display: grid; gap: 5px; min-width: 0; }
+.finish-workspace select, .finish-workspace input[type=number] { padding: 7px; border:1px solid #7777; color: inherit; background: #18181b; border-radius: 5px; max-width:100%; }
+.finish-workspace audio { display: block; width: 100%; max-width: 380px; margin: 8px 0; }
+.mouth-editor { border: 1px solid #7775; padding: 8px; border-radius: 6px; }
+.mouth-editor summary { cursor: pointer; }
+.mouth-canvas { position: relative; aspect-ratio: 16/9; background: black; max-width: 640px; margin: 8px 0; }
+.mouth-canvas img { width: 100%; height: 100%; object-fit: contain; }
+.mouth-region { position:absolute; border: 2px solid #26e4a0; background: #26e4a033; pointer-events:none; box-sizing:border-box; }
+.rectangle-inputs { display:grid; grid-template-columns: repeat(4,minmax(50px,1fr)); gap: 8px; margin: 8px 0; }
+.mouth-atlas { max-width: 145px; display:block; background: #8885; margin: 8px 0; }
+.sound-row { border-top:1px solid #7775; padding: 8px 0; }
+.finish-job { border: 1px solid #7775; border-radius: 6px; padding: 12px; margin: 12px 0; }
+.finish-job progress { display: block; width:100%; margin: 8px 0; }

@@ -1,5 +1,6 @@
 import AnimationWorkspace from "./AnimationWorkspace"
 import DialogueWorkspace from "./DialogueWorkspace"
+import FinishWorkspace from "./FinishWorkspace"
 import VisualEngines from "./VisualEngines"
 import Memory from "./Memory"
 import { useEffect, useState } from 'react'
@@ -580,6 +581,7 @@ function App() {
         {production?.keyframes_approved && production.storyboard && <>
           <AnimationWorkspace key={production.run_id} runId={production.run_id} storyboard={production.storyboard} />
           <DialogueWorkspace key={production.run_id + "-dialogue"} runId={production.run_id} series={production.series} />
+          <FinishWorkspace key={production.run_id + "-finish"} runId={production.run_id} storyboard={production.storyboard} />
         </>}
       </main>
     </div>
