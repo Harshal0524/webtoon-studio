@@ -65,3 +65,5 @@ npm run build
 The tests include mock ComfyUI image/video calls, exact and explicitly selected design reuse, approved revision changes, invalid citation handling, one-GPU-session image batching, and real FFmpeg duration checks. The graph/API integration test also exercises checkpoints and retries with mocked AI calls when LangGraph is installed. Live ComfyUI image identity and motion quality still require visual review on the owner's PC.
 
 For the optional built-in Animagine, IP-Adapter and Wan2.2 integrations, see [visual engines](visual-engines.md).
+
+For local dialogue, voice casting, Rhubarb mouth timing and dubbed previews, see [voice and dialogue](voice-and-dialogue.md).

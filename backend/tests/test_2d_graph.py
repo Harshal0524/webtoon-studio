@@ -32,6 +32,7 @@ class ProductionGraphTests(unittest.TestCase):
             with patch.object(director, "STORAGE_DIR", production_dir), patch.object(director, "CHARACTER_LIBRARY", library), \
                  patch("app.api.production.STORAGE_DIR", production_dir), patch("app.api.production.CHARACTER_LIBRARY", library), \
                  patch("app.api.animation.STORAGE_DIR", production_dir), \
+                 patch("app.api.dialogue.STORAGE_DIR", production_dir), \
                  patch.object(director.story_agent, "run", AsyncMock(return_value={"panels": [PanelAnalysis(panel_number=1, filename="a.png", analysis="Mira walks")], "screenplay": screenplay})), \
                  patch.object(director.character_agent, "run", AsyncMock(return_value=CharacterBible.model_validate(BIBLE))), \
                  patch.object(director.storyboard_agent, "run", AsyncMock(return_value=board)), \
@@ -61,7 +62,12 @@ class ProductionGraphTests(unittest.TestCase):
                 self.assertEqual(client.post(run + "/characters/char_001/references/front", files={"file": ("replacement.png", png(), "image/png")}).status_code, 409)
                 approve(run, "awaiting_keyframe_review")
                 self.assertEqual(client.get(run + "/animation").status_code, 409)
+                self.assertEqual(client.get(run + "/dialogue").status_code, 409)
                 approve(run, "keyframes_approved")
+                voice_status = client.get(run + "/dialogue")
+                voice_status.raise_for_status()
+                self.assertEqual(voice_status.json()["line_count"], 0)
+                self.assertEqual(client.post(run + "/dialogue/generate", json={}).status_code, 422)
                 if available():
                     rendered = client.post(run + "/animation/preview", json={"use_motion": False})
                     rendered.raise_for_status()

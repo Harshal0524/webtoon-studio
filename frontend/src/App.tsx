@@ -1,4 +1,5 @@
 import AnimationWorkspace from "./AnimationWorkspace"
+import DialogueWorkspace from "./DialogueWorkspace"
 import VisualEngines from "./VisualEngines"
 import Memory from "./Memory"
 import { useEffect, useState } from 'react'
@@ -576,7 +577,10 @@ function App() {
           </section>
         )}
         {production?.keyframe_error && <div className="error">Keyframe generation failed: {production.keyframe_error}{production.status === 'keyframe_failed' && <div className="actions"><button disabled={!!busy} onClick={() => handleReview(true)}>Retry missing keyframes</button><button disabled={!!busy} onClick={() => handleReview(false)}>Stop</button></div>}</div>}
-        {production?.keyframes_approved && production.storyboard && <AnimationWorkspace key={production.run_id} runId={production.run_id} storyboard={production.storyboard} />}
+        {production?.keyframes_approved && production.storyboard && <>
+          <AnimationWorkspace key={production.run_id} runId={production.run_id} storyboard={production.storyboard} />
+          <DialogueWorkspace key={production.run_id + "-dialogue"} runId={production.run_id} series={production.series} />
+        </>}
       </main>
     </div>
   )
