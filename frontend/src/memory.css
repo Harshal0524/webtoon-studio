@@ -1,0 +1,16 @@
+.sidebar button.nav { display:block; width:100%; text-align:left; margin-bottom:6px }
+.memory { min-width:0; overflow-wrap:anywhere }
+.memory fieldset { min-width:0; border:0; margin:0; padding:0 }
+.memory .actions { flex-wrap:wrap; gap:10px; margin:14px 0 }
+.memory input[type=number] { width:90px }
+.memory button[aria-pressed=true], .memory article button:first-child { background:#693ecb }
+.memory article { padding:18px 0; border-top:1px solid #34343a }
+.memory small { display:block; color:#aaa4be; margin-top:6px }
+.memory [role=status] { color:#c4b5fd }
+.memory .profile { display:grid; grid-template-columns:minmax(160px,1fr) minmax(0,2fr); gap:18px }
+.memory select { display:block; width:100%; margin-top:10px; background:#23212c; padding:10px; border-radius:8px }
+.memory .map { border-radius:12px; overflow:auto; max-height:490px; display:grid; align-items:center; background:radial-gradient(#34303e 1px,transparent 1px) 0 0/17px 17px,#0c0b11 }
+.memory svg { width:100%; min-width:430px; fill:#ede9fe; font-size:13px }
+.memory svg button { width:100%; text-overflow:ellipsis; overflow:hidden; white-space:nowrap; background:#312746 }
+.memory svg button:disabled { opacity:1; background:#242431 }
+@media(max-width:900px){ .memory .profile { grid-template-columns:100% } .memory { padding:16px } }
