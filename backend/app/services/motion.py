@@ -1,7 +1,6 @@
-"""Optional local, user-configured ComfyUI image-to-video API workflow.
+"""Optional local native Wan preset or user-configured ComfyUI video workflow.
 
-No video model/weights are assumed or downloaded. A trusted workflow must be
-installed and tested in ComfyUI by the owner before enabling this integration.
+Model weights and any custom nodes must be installed by the owner.
 """
 import asyncio
 import json
@@ -17,6 +16,7 @@ from app.services.animation import MAX_VIDEO_BYTES, probe_video, shot_file
 from app.services.character_assets import check_png, seed_for
 from app.services.comfyui import COMFYUI_URL, upload_reference_image
 from app.services.gpu_scheduler import gpu_scheduler
+from app.services import visual_engines as engines
 
 TOKENS = {"__WEBTOON_IMAGE__", "__WEBTOON_MOTION__", "__WEBTOON_SEED__",
           "__WEBTOON_FRAMES__", "__WEBTOON_FPS__", "__WEBTOON_DURATION__"}
@@ -36,7 +36,12 @@ def walk_strings(value):
 def config():
     path = os.getenv("WEBTOON_VIDEO_WORKFLOW")
     if not path:
-        raise ValueError("No image-to-video workflow configured (WEBTOON_VIDEO_WORKFLOW).")
+        preset = os.getenv("WEBTOON_VIDEO_PRESET", "").strip().lower()
+        if preset == "wan22-5b":
+            return engines.wan_config()
+        if preset:
+            raise ValueError("Unknown WEBTOON_VIDEO_PRESET; use wan22-5b or a custom workflow")
+        raise ValueError("No image-to-video workflow configured (WEBTOON_VIDEO_PRESET or WEBTOON_VIDEO_WORKFLOW).")
     path = Path(path).expanduser()
     if path.stat().st_size > 2 * 1024 * 1024:
         raise ValueError("Motion workflow file exceeds 2 MiB")
@@ -70,8 +75,10 @@ def config():
 
 def status():
     try:
-        config()
-        return {"configured": True, "message": "Local workflow configured; verify its models in ComfyUI."}
+        data = config()
+        if data.get("preset") == "wan22-5b":
+            return {"configured": True, "message": "Wan2.2 TI2V 5B preset (512×288, up to 49 frames). Check model readiness before generating."}
+        return {"configured": True, "message": "Custom local workflow configured; verify its models in ComfyUI."}
     except (OSError, ValueError, TypeError) as exc:
         return {"configured": False, "message": str(exc)}
 
@@ -112,6 +119,8 @@ async def generate(run_directory, run_id, shot, regenerate=False):
     seed = secrets.randbelow(2**32) if regenerate else seed_for(run_id, shot_id, "motion")
     async with gpu_scheduler.reserve("comfyui"):
         async with httpx.AsyncClient(timeout=60) as client:
+            if data.get("preset") == "wan22-5b":
+                await engines.require_workflow(client, COMFYUI_URL, data["workflow"])
             uploaded = await upload_reference_image(client, check_png(source.read_bytes()))
             workflow = build_workflow(data, uploaded, shot, seed)
             response = await client.post(f"{COMFYUI_URL}/prompt", json={"prompt": workflow})
@@ -127,7 +136,12 @@ async def generate(run_directory, run_id, shot, regenerate=False):
                     if state.get("status_str") == "error":
                         raise RuntimeError(f"ComfyUI motion failed: {str(state)[:1500]}")
                     outputs = record.get("outputs", {}).get(data["output_node"], {})
-                    clips = outputs.get(data.get("output_key", "gifs"), [])
+                    if data.get("preset") == "wan22-5b":
+                        # Native SaveVideo has used different history keys across releases.
+                        clips = [item for key in ("images", "videos", "gifs")
+                                 for item in outputs.get(key, [])]
+                    else:
+                        clips = outputs.get(data.get("output_key", "gifs"), [])
                     video = next((item for item in clips if isinstance(item, dict)
                                   and str(item.get("filename", "")).lower().endswith(".mp4")), None)
                     if video is None:
