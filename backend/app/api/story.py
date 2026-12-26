@@ -1,4 +1,9 @@
-from app.api.memory import snapshot
+import logging
+import sqlite3
+
+from app.agents.memory import extract, queue
+from app.api.memory import database, snapshot
+from app.services.gpu_scheduler import GPUUnavailable
 from starlette.concurrency import run_in_threadpool
 import httpx
 
@@ -64,7 +69,19 @@ async def run_story_agent(
         if not series or episode is None:
             raise HTTPException(422, "Supply both series and episode")
         facts = await run_in_threadpool(snapshot, series, episode)
-        return await story_agent.run(images, facts=facts)
+        result = await story_agent.run(images, facts=facts)
+        try:
+            panels = result["panels"]
+            batch = await extract(panels, facts)
+            proposals = await run_in_threadpool(
+                lambda: queue(database(), series, episode, panels, batch)
+            )
+            result["memory"] = {"status": "awaiting_review" if proposals else "unchanged",
+                                "proposals": proposals}
+        except (ValueError, httpx.HTTPError, GPUUnavailable, sqlite3.Error, OSError, KeyError):
+            logging.getLogger(__name__).warning("Memory extraction failed", exc_info=True)
+            result["memory"] = {"status": "failed", "proposals": []}
+        return result
 
     except httpx.HTTPError as exc:
         raise HTTPException(
