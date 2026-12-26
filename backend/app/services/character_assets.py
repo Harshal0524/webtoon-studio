@@ -10,6 +10,7 @@ from tempfile import TemporaryDirectory
 from PIL import Image
 
 from app.services.comfyui import CHECKPOINT
+from app.services.visual_engines import image_recipe
 
 RECIPE_VERSION = 1
 VIEWS = ("front", "turnaround", "expressions")
@@ -26,12 +27,35 @@ def appearance(character):
             "distinguishing_features": sorted(" ".join(x.split()) for x in character["distinguishing_features"])}
 
 
-def design_id(series, character):
-    # Exact approved appearance match, not fuzzy identity matching. A changed outfit
-    # or description must be reviewed as a new design instead of silently reused.
-    return digest({"series": series.strip(), "name": character["name"].strip(),
-                   "appearance": appearance(character), "checkpoint": CHECKPOINT,
-                   "recipe": RECIPE_VERSION})
+def design_source():
+    return {"checkpoint": CHECKPOINT, "engine": image_recipe()}
+
+
+def design_id(series, character, source=None):
+    # An automatic reuse must match the generation recipe; a reviewer can
+    # deliberately select an older approved design from another engine.
+    source = design_source() if source is None else source
+    payload = {"series": series.strip(), "name": character["name"].strip(),
+               "appearance": appearance(character), "checkpoint": source["checkpoint"],
+               "recipe": RECIPE_VERSION}
+    if source.get("engine") is not None:
+        payload["engine"] = source["engine"]
+    return digest(payload)
+
+
+def record_source(record, series, character, key):
+    source = record.get("design_source")
+    # Pre-engine manifests lacked generation metadata. The original default
+    # checkpoint (or the currently configured legacy checkpoint) can be verified.
+    candidates = [source] if source is not None else [
+        {"checkpoint": CHECKPOINT, "engine": None},
+        {"checkpoint": "sd_xl_base_1.0.safetensors", "engine": None},
+    ]
+    for candidate in candidates:
+        if isinstance(candidate, dict) and isinstance(candidate.get("checkpoint"), str):
+            if design_id(series, character, candidate) == key:
+                return candidate
+    raise ValueError("Approved design does not match its content key")
 
 
 def seed_for(*parts):
@@ -102,8 +126,7 @@ def publish_approved(library, series, run_id, run_directory, bible):
         key = character.get("design_id")
         if key is None:  # Existing runs from before the reference-sheet feature.
             continue
-        if key != design_id(series, character):
-            raise ValueError("Character design does not match the approved profile")
+        source = record_source(character, series, character, key)
         folder = library_path(library, key)
         folder.mkdir(parents=True, exist_ok=True)
         images = {view: check_png(character_path(Path(run_directory) / "characters",
@@ -126,7 +149,7 @@ def publish_approved(library, series, run_id, run_directory, bible):
         # and already-created runs keep their independent copies.
         atomic_bytes(folder / "asset.json", json.dumps({"design_id": key, "recipe": RECIPE_VERSION,
             "revision": revision, "series": series, "name": character["name"], "approved_run_id": run_id,
-            "appearance": appearance(character), "sha256": hashes}, ensure_ascii=False, indent=2).encode())
+            "appearance": appearance(character), "sha256": hashes, "design_source": source}, ensure_ascii=False, indent=2).encode())
 
 
 def approved_record(library, key, series, name):
@@ -143,8 +166,7 @@ def approved_record(library, key, series, name):
         raise ValueError("Invalid approved design revision")
     if set(details) != {*APPEARANCE_FIELDS, "distinguishing_features"} or any(not isinstance(details.get(field), str) for field in APPEARANCE_FIELDS) or not isinstance(details.get("distinguishing_features"), list) or any(not isinstance(x, str) for x in details["distinguishing_features"]):
         raise ValueError("Invalid approved appearance")
-    if design_id(series, {"name": name, **details}) != key:
-        raise ValueError("Approved design does not match its content key")
+    record["design_source"] = record_source(record, series, {"name": name, **details}, key)
     for view in VIEWS:
         data = check_png((folder / revision / f"{view}.png").read_bytes())
         if hashlib.sha256(data).hexdigest() != record.get("sha256", {}).get(view):
@@ -183,4 +205,5 @@ def apply_design_choices(library, series, bible, choices):
         except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
             raise ValueError("The selected approved design is missing or no longer valid") from exc
         character.update(record["appearance"])
+        character["selected_design_id"] = key
     return result

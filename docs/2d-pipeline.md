@@ -14,7 +14,7 @@ Blender's scene importer and asset library remain available as optional composit
 1. Review and approve the screenplay and character bible. If an approved design from the same series and exact character name is available, you may explicitly select it. This replaces the new AI appearance profile with that approved profile, even when wording differs.
 2. The Art Agent makes a front view, a side/rear turnaround sheet and an expression sheet. It uses the front image as an img2img anchor for the sheets. A series-scoped, exact appearance match also reuses an approved design automatically. Different outfits/appearance profiles or checkpoint changes normally create a different design. Generated views can still drift or have incorrect poses: review all three, replace individual PNGs if needed, then approve. A failed generation can retry missing files. Generated images are sequential with one GPU reservation per batch, not one reload per image.
 3. Approved designs and revisions are stored under `storage/characters_2d/<design-id>/` with hashes, appearance metadata and a current-revision manifest. Revisions are independent copies, and already-created runs keep their own images. Only explicit artwork approval publishes the library. Back up `storage/`; it is gitignored.
-4. Review the storyboard and generate keyframes. Original source panels are used for shot composition where possible. If none is present, a single-character shot can use its approved front image as an img2img fallback; other shots use text. All prompts include approved appearance details. This is not multi-reference IP-Adapter or ControlNet identity conditioning. Review and optionally replace individual keyframes before approving. Failed generation can retry missing files.
+4. Review the storyboard and generate keyframes. Original source panels are used for shot composition where possible. If none is present, a single-character shot can use its approved front image as an img2img fallback; other shots use text. All prompts include approved appearance details. The default is not IP-Adapter or ControlNet identity conditioning; the optional single-character IP-Adapter mode is described in [visual engines](visual-engines.md). Review and optionally replace individual keyframes before approving. Failed generation can retry missing files.
 5. After approving keyframes, open **2D animation**. Click **Build preview**. It assembles a silent 1024×576, 24-fps H.264 MP4 with the exact storyboard duration and basic camera pan/push/pull/hold motion. This is a low-resource animatic, not synthesized character movement. It does not require any video-generation model. Download via the preview link.
 6. Optional: configure a real image-to-video workflow and generate motion for one shot at a time. Preview the generated shot, regenerate if needed, and choose **Use generated motion clips where available** when assembling. Short clips are frozen on their last frame and longer clips are trimmed to match the shot duration. The preview reports the number of generated-motion shots, not just still-image motion. Audio, lip sync, interpolation and final cleanup are not yet implemented.
 
@@ -41,7 +41,7 @@ Replace the applicable values in the real graph's node `inputs` with these exact
 - `__WEBTOON_DURATION__` — shot duration in seconds (optional alternative)
 - `__WEBTOON_FPS__` — integer FPS (optional)
 
-For example, in the real graph's LoadImage node the image input becomes `"image": "__WEBTOON_IMAGE__"`. The backend requires an actual MP4 output record accessible via ComfyUI's `/view` endpoint. The wrapper alone is not an installable workflow and no real model or custom node is included with this PR. Video VRAM usage depends on your selected model, quantization and resolution; start with a single short shot. Do not run another GPU-heavy model at the same time.
+For example, in the real graph's LoadImage node the image input becomes `"image": "__WEBTOON_IMAGE__"`. The backend requires an actual MP4 output record accessible via ComfyUI's `/view` endpoint. The custom wrapper alone is not an installable workflow; model weights and custom nodes are installed separately. A built-in Wan preset is described in [visual engines](visual-engines.md). Video VRAM usage depends on your selected model, quantization and resolution; start with a single short shot. Do not run another GPU-heavy model at the same time.
 
 Launch the backend after setting the path, e.g. in Bash:
 
@@ -51,7 +51,7 @@ export WEBTOON_VIDEO_WORKFLOW="$HOME/webtoon-motion-api.json"
 uv run uvicorn app.main:app --reload
 ```
 
-Without this environment variable the animatic remains available, but real video generation is disabled. If the workflow times out, inspect the ComfyUI queue before retrying. Only configure trusted local workflows. The application remains a local single-user studio, not a public server.
+Without a custom workflow or enabled built-in video preset, the animatic remains available, but real video generation is disabled. If the workflow times out, inspect the ComfyUI queue before retrying. Only configure trusted local workflows. The application remains a local single-user studio, not a public server.
 
 ## Verification
 
@@ -63,3 +63,5 @@ npm run build
 ```
 
 The tests include mock ComfyUI image/video calls, exact and explicitly selected design reuse, approved revision changes, invalid citation handling, one-GPU-session image batching, and real FFmpeg duration checks. The graph/API integration test also exercises checkpoints and retries with mocked AI calls when LangGraph is installed. Live ComfyUI image identity and motion quality still require visual review on the owner's PC.
+
+For the optional built-in Animagine, IP-Adapter and Wan2.2 integrations, see [visual engines](visual-engines.md).

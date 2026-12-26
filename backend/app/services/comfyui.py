@@ -1,16 +1,16 @@
 import asyncio
 import secrets
-import os
 import time
 from contextlib import asynccontextmanager
 
 import httpx
 
 from app.services.gpu_scheduler import gpu_scheduler
+from app.services import visual_engines as engines
 from uuid import uuid4
 
 COMFYUI_URL = "http://127.0.0.1:8188"
-CHECKPOINT = os.getenv("WEBTOON_IMAGE_CHECKPOINT", "sd_xl_base_1.0.safetensors")
+CHECKPOINT = engines.checkpoint()
 
 
 async def get_system_stats() -> dict:
@@ -28,6 +28,9 @@ async def get_system_stats() -> dict:
 
 def build_workflow(prompt: str, seed: int | None = None) -> dict:
 
+    anime = engines.image_profile() == "animagine"
+    if anime:
+        prompt += ", masterpiece, best quality, high score, great score, absurdres, safe"
     return {
         "1": {
             "class_type": "CheckpointLoaderSimple",
@@ -48,6 +51,7 @@ def build_workflow(prompt: str, seed: int | None = None) -> dict:
                 "text": (
                     "blurry, low quality, distorted face, "
                     "extra limbs, watermark, text"
+                    + (", worst quality, low score, bad anatomy, jpeg artifacts" if anime else "")
                 ),
                 "clip": ["1", 1]
             }
@@ -64,9 +68,9 @@ def build_workflow(prompt: str, seed: int | None = None) -> dict:
             "class_type": "KSampler",
             "inputs": {
                 "seed": secrets.randbelow(2**32) if seed is None else seed,
-                "steps": 20,
-                "cfg": 7.0,
-                "sampler_name": "euler",
+                "steps": 28 if anime else 20,
+                "cfg": 5.0 if anime else 7.0,
+                "sampler_name": "euler_ancestral" if anime else "euler",
                 "scheduler": "normal",
                 "denoise": 1.0,
                 "model": ["1", 0],
@@ -132,6 +136,7 @@ async def _generate_image(
         reference_image: bytes | None = None,
         denoise: float = 0.65,
         seed: int | None = None,
+        identity_image: bytes | None = None,
 ) -> bytes:
 
     workflow = build_workflow(prompt, seed=seed)
@@ -165,12 +170,20 @@ async def _generate_image(
 
             workflow["5"]["inputs"]["denoise"] = denoise
 
+        if identity_image is not None:
+            if not engines.reference_enabled():
+                raise ValueError("IP-Adapter reference supplied but engine is disabled")
+            identity_name = await upload_reference_image(client, identity_image)
+            engines.apply_reference(workflow, identity_name)
+            await engines.require_workflow(client, COMFYUI_URL, workflow)
+
         response = await client.post(
             f"{COMFYUI_URL}/prompt",
             json={"prompt": workflow},
         )
 
-        response.raise_for_status()
+        if response.is_error:
+            raise RuntimeError(f"ComfyUI rejected image workflow: {response.text[:1500]}")
 
         prompt_id = response.json()["prompt_id"]
 
@@ -235,6 +248,7 @@ async def generate_image(
     reference_image: bytes | None = None,
     denoise: float = 0.65,
     seed: int | None = None,
+    identity_image: bytes | None = None,
 ) -> bytes:
 
     async with gpu_scheduler.reserve("comfyui"):
@@ -246,6 +260,7 @@ async def generate_image(
             reference_image=reference_image,
             denoise=denoise,
             seed=seed,
+            identity_image=identity_image,
         )
 
 @asynccontextmanager

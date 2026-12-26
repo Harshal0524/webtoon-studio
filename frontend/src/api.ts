@@ -80,6 +80,7 @@ export interface StoryboardShot {
   reference_kind?: "panel" | "character" | "text"
   reference_panel?: number | null
   reference_character?: string | null
+  identity_conditioned?: boolean
 }
 
 export interface Storyboard {
@@ -185,4 +186,14 @@ export interface ApprovedDesign {
 
 export function getApprovedDesigns(runId: string) {
   return request<Record<string, ApprovedDesign[]>>(`/api/production/${encodeURIComponent(runId)}/character-library`)
+}
+
+export interface VisualEngineStatus {
+  connected: boolean
+  image: { profile: string; checkpoint: string; reference: string; ready: boolean; issues: string[] }
+  video: { configured: boolean; ready: boolean; message: string; issues: string[] }
+}
+
+export function getVisualEngines() {
+  return request<VisualEngineStatus>('/api/comfyui/engines')
 }

@@ -7,8 +7,9 @@ from pathlib import Path
 from PIL import Image, ImageOps
 
 from app.services.comfyui import image_generation_session
+from app.services.visual_engines import reference_enabled
 from app.services.character_assets import (VIEWS, appearance, atomic_bytes, character_path,
-                                            check_png, design_id, reuse, seed_for)
+                                            check_png, design_id, design_source, approved_record, reuse, seed_for)
 
 SIZE = 768
 
@@ -48,8 +49,20 @@ class ArtAgent:
             generate = None
             for character in bible["characters"]:
                 character_id = character["character_id"]
-                key = design_id(series or run_id, character)
+                source = design_source()
+                key = design_id(series or run_id, character, source)
+                chosen = character.get("selected_design_id")
+                if chosen:
+                    if not series or library is None:
+                        raise ValueError("Selected character design has no series library")
+                    record = approved_record(library, chosen, series, character["name"])
+                    source = record["design_source"]
+                    if design_id(series, character, source) != chosen:
+                        raise ValueError("Selected design appearance changed")
+                    key = chosen
                 reused = bool(series and library is not None and reuse(library, key, output, character_id))
+                if chosen and not reused:
+                    raise ValueError("Selected approved design is no longer available")
                 # A per-run receipt prevents using old or partial artwork for a changed design.
                 front_path = character_path(output, character_id, "front")
                 receipt = front_path.with_suffix(".design")
@@ -68,8 +81,10 @@ class ArtAgent:
                         anchor = reference_png(front_path.read_bytes()) if view != "front" else None
                         if generate is None:
                             generate = await stack.enter_async_context(image_generation_session())
+                        ipadapter = reference_enabled()
                         image = await generate(prompt=self.build_character_prompt(character, view),
-                            width=SIZE, height=SIZE, reference_image=anchor,
+                            width=SIZE, height=SIZE, reference_image=None if ipadapter else anchor,
+                            identity_image=anchor if ipadapter else None,
                             denoise=0.82 if view == "turnaround" else 0.72,
                             seed=seed_for(key, view))
                         atomic_bytes(path, check_png(image))
@@ -78,6 +93,7 @@ class ArtAgent:
                 else:
                     atomic_bytes(receipt, key.encode())
                 character["design_id"] = key
+                character["design_source"] = source
                 character["art_reused"] = reused
                 character["image_prompt"] = self.build_character_prompt(character)
                 base = f"/api/production/{run_id}/characters/{character_id}"

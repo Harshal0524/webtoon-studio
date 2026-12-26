@@ -1,4 +1,5 @@
 import AnimationWorkspace from "./AnimationWorkspace"
+import VisualEngines from "./VisualEngines"
 import Memory from "./Memory"
 import { useEffect, useState } from 'react'
 
@@ -153,6 +154,8 @@ function App() {
             </p>
           </div>
         </header>
+
+        <VisualEngines />
 
         <section className="card">
           <h2>Upload webtoon panels</h2>
@@ -493,7 +496,7 @@ function App() {
                   <h3>Scene {shot.scene_number}</h3>
                   {shot.keyframe_url && <figure className="keyframe-preview">
                     <a href={fresh(shot.keyframe_url)} target="_blank" rel="noreferrer"><img src={fresh(shot.keyframe_url)} alt={`Generated keyframe for ${shot.shot_id}`} loading="lazy" /></a>
-                    <figcaption>{shot.reference_kind === 'panel' ? `Original composition reference: panel ${shot.reference_panel}` : shot.reference_kind === 'character' ? 'Original reference: approved single-character front view' : shot.reference_kind === 'text' ? 'Original generation: text only' : 'Generated shot keyframe'}</figcaption>
+                    <figcaption>{shot.reference_kind === 'panel' ? `Original composition reference: panel ${shot.reference_panel}` : shot.reference_kind === 'character' ? 'Original reference: approved single-character front view' : shot.reference_kind === 'text' ? 'Original generation: text only' : 'Generated shot keyframe'}{shot.identity_conditioned ? ' · IP-Adapter character reference' : ''}</figcaption>
                     {production.status === 'awaiting_keyframe_review' && <label className="replace-image">Replace keyframe (PNG)<input type="file" accept="image/png" disabled={!!busy} onChange={e => { void replaceMedia(e.target.files?.[0], file => replaceKeyframe(production.run_id, shot.shot_id, file)); e.currentTarget.value = '' }} /></label>}
                   </figure>}
 
