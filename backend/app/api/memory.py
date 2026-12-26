@@ -70,3 +70,26 @@ def snapshot(series: str, episode: int):
     memory = database()
     with closing(memory.db):
         return memory.snapshot(series, episode)
+
+
+@router.get("/{series}/dashboard")
+def dashboard(series: str):
+    """Review-only history. Production context still uses the episode snapshot."""
+    memory = database()
+    with closing(memory.db) as db:
+        return [dict(row) for row in db.execute(
+            "SELECT * FROM series_fact WHERE series=? ORDER BY start, id", (series,)
+        )]
+
+
+@router.delete("/{series}/pending/{fact_id}")
+def discard(series: str, fact_id: int):
+    memory = database()
+    with closing(memory.db) as db, db:
+        result = db.execute(
+            "DELETE FROM series_fact WHERE series=? AND id=? AND reviewer IS NULL",
+            (series, fact_id),
+        )
+        if not result.rowcount:
+            raise HTTPException(409, "Proposal no longer pending")
+        return {"discarded": fact_id}

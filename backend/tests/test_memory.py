@@ -49,3 +49,26 @@ class TestAPI(unittest.TestCase):
             client.post(f"/api/memory/facts/{fid}/approve", json={"reviewer": "editor"}).raise_for_status()
             self.assertEqual(client.get(url + "/episodes/2").json(), [])
             self.assertEqual(client.get(url + "/episodes/3").json()[0]["object"], "red")
+
+    def test_dashboard_discard(self):
+        import tempfile
+        from unittest.mock import patch
+        from fastapi import FastAPI
+        from fastapi.testclient import TestClient
+        from app.api.memory import router
+        app = FastAPI()
+        app.include_router(router)
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(
+            "os.environ", WEBTOON_MEMORY_DB=tmp + "/test.db"
+        ), TestClient(app) as client:
+            url = "/api/memory/North"
+            fact = dict(subject="Mira", predicate="coat", obj="red", start=3, source="p4")
+            fid = client.post(url + "/facts", json=fact).json()["id"]
+            self.assertEqual(client.get(url + "/dashboard").json()[0]["id"], fid)
+            self.assertEqual(client.get("/api/memory/South/dashboard").json(), [])
+            self.assertEqual(client.delete(f"/api/memory/South/pending/{fid}").status_code, 409)
+            client.delete(f"{url}/pending/{fid}").raise_for_status()
+            self.assertEqual(client.get(url + "/dashboard").json(), [])
+            fid = client.post(url + "/facts", json=fact).json()["id"]
+            client.post(f"/api/memory/facts/{fid}/approve", json={"reviewer": "editor"}).raise_for_status()
+            self.assertEqual(client.delete(f"{url}/pending/{fid}").status_code, 409)
