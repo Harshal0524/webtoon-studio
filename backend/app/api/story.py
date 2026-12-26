@@ -1,3 +1,5 @@
+from app.api.memory import snapshot
+from starlette.concurrency import run_in_threadpool
 import httpx
 
 from fastapi import APIRouter, File, UploadFile, HTTPException
@@ -20,6 +22,8 @@ MAX_FILE_SIZE = 10 * 1024 * 1024
 @router.post("/run")
 async def run_story_agent(
     files: list[UploadFile] = File(...),
+    series: str | None = None,
+    episode: int | None = None,
 ):
 
     if not 1 <= len(files) <= MAX_PANELS:
@@ -55,7 +59,12 @@ async def run_story_agent(
         )
 
     try:
-        return await story_agent.run(images)
+        if series is None and episode is None:
+            return await story_agent.run(images)
+        if not series or episode is None:
+            raise HTTPException(422, "Supply both series and episode")
+        facts = await run_in_threadpool(snapshot, series, episode)
+        return await story_agent.run(images, facts=facts)
 
     except httpx.HTTPError as exc:
         raise HTTPException(
