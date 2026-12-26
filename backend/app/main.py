@@ -13,6 +13,7 @@ from app.services.ollama import generate_response
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
+from app.api.memory import router as memory_router
 from app.api.gpu import router as gpu_router
 from app.services.gpu_scheduler import GPUUnavailable
 
@@ -28,6 +29,7 @@ app.include_router(story_router)
 app.include_router(production_router)
 app.include_router(comfyui_router)
 app.include_router(gpu_router)
+app.include_router(memory_router)
 
 app.add_middleware(
     CORSMiddleware,
