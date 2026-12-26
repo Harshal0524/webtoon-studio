@@ -1,5 +1,6 @@
 """Run from repository root with blender -b -t 1 --factory-startup --python-exit-code 1 -P blender/test_episode.py"""
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -9,6 +10,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import webtoon_studio as addon
 
 addon.register()
+library = tempfile.TemporaryDirectory()
+os.environ["WEBTOON_CHARACTER_LIBRARY"] = library.name
 original = bpy.context.scene
 shot = dict(location="Hall", estimated_duration=2, action="Wait", camera_direction="Wide",
             characters=["Mira"])
@@ -32,4 +35,5 @@ except ValueError:
     pass
 assert len(bpy.data.scenes) == count
 addon.unregister()
+library.cleanup()
 print("Blender import passed")
