@@ -1,0 +1,12 @@
+.voice-cast { display: grid; gap: 10px; margin: 12px 0; }
+.voice-row { display: grid; grid-template-columns: minmax(100px, 1fr) minmax(170px, 2fr) minmax(120px, 1fr); align-items: center; gap: 12px; border-bottom: 1px solid #7773; padding: 10px 0; }
+.voice-row label { display: grid; gap: 5px; font-size: .9rem; }
+.voice-row select { width: 100%; background: inherit; color: inherit; border: 1px solid #7777; border-radius: 6px; padding: 7px; }
+.voice-row select option { color: #151515; background: #fff; }
+.dialogue-summary { margin: 14px 0; border: 1px solid #7773; border-radius: 8px; padding: 12px; }
+.dialogue-workspace audio { display: block; width: 100%; max-width: 420px; margin: 8px 0; }
+.dialogue-summary details { margin-top: 12px; }
+.dialogue-summary summary { cursor: pointer; }
+.voice-lines { display: grid; gap: 8px; margin-top: 12px; }
+.voice-line { border-top: 1px solid #7773; padding: 8px 0; }
+@media (max-width: 640px) { .voice-row { grid-template-columns: 1fr; } }

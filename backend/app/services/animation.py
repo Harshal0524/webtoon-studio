@@ -104,7 +104,7 @@ def camera_filter(camera, frames):
     return filt, mode
 
 
-def render_preview(run_directory, storyboard, use_motion=True):
+def render_preview(run_directory, storyboard, use_motion=True, *, output_directory=None):
     shots, total = validate_shots(storyboard)
     run_directory = Path(run_directory)
     if not available():
@@ -112,7 +112,7 @@ def render_preview(run_directory, storyboard, use_motion=True):
     for shot in shots:
         if not shot_file(run_directory, shot["shot_id"], "keyframe").is_file():
             raise ValueError(f"Missing approved keyframe: {shot['shot_id']}")
-    target = run_directory / "animation"
+    target = Path(output_directory) if output_directory is not None else run_directory / "animation"
     target.mkdir(parents=True, exist_ok=True)
     modes = []
     with TemporaryDirectory(dir=target) as temp:

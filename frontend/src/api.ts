@@ -197,3 +197,66 @@ export interface VisualEngineStatus {
 export function getVisualEngines() {
   return request<VisualEngineStatus>('/api/comfyui/engines')
 }
+
+export interface VoiceAssignment {
+  speaker: string
+  voice: string
+  speed: number
+}
+export interface DialogueLine extends VoiceAssignment {
+  line_id: string
+  shot_id: string
+  text: string
+  start_seconds: number
+  shot_start_seconds: number
+  end_seconds: number
+  duration_seconds: number
+  audio_url: string
+}
+export interface DialogueStatus {
+  voice: { configured: boolean; message: string }
+  mouth_cues: { configured: boolean; message: string }
+  ffmpeg_available: boolean
+  cast: VoiceAssignment[]
+  voices: { id: string; label: string }[]
+  line_count: number
+  timeline: {
+    revision: string
+    duration_seconds: number
+    original_seconds: number
+    extended_shots: number
+    shots: { shot_id: string; original_seconds: number; duration_seconds: number; start_seconds: number }[]
+    lines: DialogueLine[]
+  } | null
+  audio_url: string | null
+  subtitles_url: string | null
+  cues_url: string | null
+  dubbed_url: string | null
+}
+function dialoguePath(runId: string) {
+  return `/api/production/${encodeURIComponent(runId)}/dialogue`
+}
+export function getDialogue(runId: string) {
+  return request<DialogueStatus>(dialoguePath(runId))
+}
+export function saveVoiceCast(runId: string, cast: VoiceAssignment[], rememberSeries: boolean) {
+  return request<DialogueStatus>(`${dialoguePath(runId)}/cast`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ cast, remember_series: rememberSeries }),
+  })
+}
+export function generateDialogue(runId: string, regenerate: boolean) {
+  return request<DialogueStatus>(`${dialoguePath(runId)}/generate`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ regenerate }),
+  })
+}
+export function generateMouthCues(runId: string) {
+  return request<DialogueStatus>(`${dialoguePath(runId)}/mouth-cues`, { method: 'POST' })
+}
+export function buildDubbedPreview(runId: string, useMotion: boolean) {
+  return request<DialogueStatus>(`${dialoguePath(runId)}/dubbed`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ use_motion: useMotion }),
+  })
+}

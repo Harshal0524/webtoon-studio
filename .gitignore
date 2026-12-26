@@ -33,6 +33,9 @@ dist/
 *.gguf
 *.pt
 *.pth
+*.onnx
+*.onnx.data
+voices-v*.bin
 
 # Logs
 *.log
