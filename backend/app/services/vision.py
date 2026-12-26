@@ -29,6 +29,12 @@ async def _analyze_image(image_data: bytes, prompt: str) -> str:
             json=payload,
         )
 
+        if response.is_error:
+            print(
+                f"[Vision Agent] Ollama error "
+                f"{response.status_code}: {response.text}",
+                flush=True,
+            )
         response.raise_for_status()
 
         return response.json()["response"]

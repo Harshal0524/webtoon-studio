@@ -1,5 +1,7 @@
 """Extract reviewable observations from panel analyses, never generated scripts."""
 import json
+import logging
+
 from contextlib import closing
 from typing import Literal
 
@@ -41,10 +43,27 @@ async def extract(panels: list[PanelAnalysis], known: list[dict]) -> Extraction:
         response_format=Extraction.model_json_schema(),
     )
     batch = Extraction.model_validate_json(result)
+
+    valid_facts = []
+
     for fact in batch.facts:
-        if fact.evidence not in data.get(fact.panel, ""):
-            raise ValueError("Invalid panel citation")
-    return batch
+        panel_text = data.get(fact.panel, "")
+
+        if fact.evidence in panel_text:
+            valid_facts.append(fact)
+        else:
+            logging.getLogger(__name__).warning(
+                "Rejected memory fact: %s | %s | %s | Evidence: %s",
+                fact.subject,
+                fact.predicate,
+                fact.value,
+                fact.evidence,
+            )
+
+    if batch.facts and not valid_facts:
+        raise ValueError("All extracted facts failed citation validation")
+
+    return Extraction(facts=valid_facts)
 
 
 def queue(memory: Memory, series: str, episode: int,
