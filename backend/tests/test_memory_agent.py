@@ -60,8 +60,16 @@ class AgentTests(unittest.TestCase):
                          json={"reviewer": "editor"}).raise_for_status()
         self.assertEqual(self.run_story()["memory"]["proposals"][0]["conflicts"], [old])
 
-    def test_invalid_batch_preserves_screenplay(self):
+    def test_partial_batch_keeps_valid_citations(self):
         self.model.return_value = json.dumps({"facts": [self.fact, dict(self.fact, panel=9)]})
+        with self.assertLogs("app.agents.memory", level="WARNING"):
+            result = self.run_story()
+        self.assertEqual(result["screenplay"], "ok")
+        self.assertEqual(len(result["memory"]["proposals"]), 1)
+        self.assertEqual(len(self.client.get(self.url + "/pending").json()), 1)
+
+    def test_all_invalid_preserves_screenplay(self):
+        self.model.return_value = json.dumps({"facts": [dict(self.fact, panel=9)]})
         with self.assertLogs("app.api.story", level="WARNING"):
             result = self.run_story()
         self.assertEqual(result["screenplay"], "ok")

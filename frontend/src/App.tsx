@@ -1,17 +1,22 @@
+import AnimationWorkspace from "./AnimationWorkspace"
 import Memory from "./Memory"
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import {
   startProduction,
   getProduction,
   reviewProduction,
+  replaceReference,
+  replaceKeyframe,
+  getApprovedDesigns,
 } from './api'
 
-import type { Production } from './api'
+import type { Production, ApprovedDesign } from './api'
 
 function App() {
   const [memory, setMemory] = useState(false)
   const [files, setFiles] = useState<File[]>([])
+  const [series, setSeries] = useState(localStorage.getItem('productionSeries') || '')
   const [production, setProduction] =
     useState<Production | null>(null)
 
@@ -21,6 +26,29 @@ function App() {
 
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
+  const [mediaRevision, setMediaRevision] = useState(0)
+  const [designOptions, setDesignOptions] = useState<Record<string, ApprovedDesign[]>>({})
+  const [selectedDesigns, setSelectedDesigns] = useState<Record<string, string>>({})
+  const [designError, setDesignError] = useState('')
+  const pendingCharacterRun = production?.status === 'awaiting_character_review' ? production.run_id : ''
+  useEffect(() => {
+    let alive = true
+    setDesignOptions({}); setSelectedDesigns({}); setDesignError('')
+    if (pendingCharacterRun) {
+      getApprovedDesigns(pendingCharacterRun).then(options => { if (alive) setDesignOptions(options) })
+        .catch(err => { if (alive) setDesignError((err as Error).message) })
+    }
+    return () => { alive = false }
+  }, [pendingCharacterRun])
+
+  function fresh(url: string) { return `${url}?v=${mediaRevision}` }
+  async function replaceMedia(file: File | undefined, action: (file: File) => Promise<unknown>) {
+    if (!file) return
+    setBusy('Replacing review image…'); setError('')
+    try { await action(file); setMediaRevision(value => value + 1) }
+    catch (err) { setError((err as Error).message) }
+    finally { setBusy('') }
+  }
 
   function moveFile(index: number, direction: number) {
     const next = [...files]
@@ -44,7 +72,8 @@ function App() {
     setProduction(null)
 
     try {
-      const result = await startProduction(files)
+      const result = await startProduction(files, series)
+      localStorage.setItem('productionSeries', series.trim())
 
       setProduction(result)
       setRunId(result.run_id)
@@ -76,8 +105,10 @@ function App() {
     if (!production) return
 
     setBusy(
-      approved && production.status === 'awaiting_character_review'
-        ? 'Generating character artwork. This may take several minutes...'
+      approved && ['awaiting_character_review', 'art_failed'].includes(production.status)
+        ? 'Generating front, turnaround and expression reference sheets. This may take several minutes...'
+        : approved && ['awaiting_storyboard_review', 'keyframe_failed'].includes(production.status)
+        ? 'Generating 2D keyframes. This may take several minutes...'
         : 'Saving decision...'
 )
     setError('')
@@ -85,7 +116,8 @@ function App() {
     try {
       const result = await reviewProduction(
         production.run_id,
-        approved
+        approved,
+        approved && production.status === 'awaiting_character_review' ? Object.fromEntries(Object.entries(selectedDesigns).filter(([, id]) => !!id)) : {}
       )
 
       setProduction(previous =>
@@ -117,7 +149,7 @@ function App() {
           <div>
             <h1>Production Studio</h1>
             <p className="muted">
-              Generate and review animation screenplays.
+              Create and review 2D character designs, storyboards, keyframes and motion.
             </p>
           </div>
         </header>
@@ -128,6 +160,10 @@ function App() {
             Select up to four images in reading order.
           </p>
 
+          <label className="series-field">Series (optional)
+            <input type="text" maxLength={120} value={series} disabled={!!busy} placeholder="Use the same name as Series memory" onChange={e => setSeries(e.target.value)} />
+          </label>
+          <p className="muted">Approved designs are reused across runs with the same series and exact appearance. Leave blank for a standalone run.</p>
           <input
             type="file"
             accept="image/png,image/jpeg,image/webp"
@@ -202,7 +238,7 @@ function App() {
             </span>
 
             <p className="muted">
-              Run ID: {production.run_id}
+              {production.series ? `Series: ${production.series} · ` : ''}Run ID: {production.run_id}
             </p>
           </section>
         )}
@@ -278,7 +314,9 @@ function App() {
 
         {production?.character_bible && (
           <section className="card">
-            <h2>Character Bible</h2>
+            <h2>Character Bible &amp; 2D References</h2>
+            {production.status === 'awaiting_character_review' && designError && <p className="muted">Could not load approved designs: {designError}</p>}
+            {production.status === 'awaiting_art_review' && <p>Review every generated view for consistent identity and clothing before approving it for reuse.</p>}
 
             <div className="character-grid">
               {production.character_bible.characters.map(character => (
@@ -293,7 +331,7 @@ function App() {
                   {character.portrait_url ? (
                     <img
                       className="character-portrait"
-                      src={character.portrait_url}
+                      src={fresh(character.portrait_url)}
                       alt={character.name}
                       loading="lazy"
                     />
@@ -303,8 +341,27 @@ function App() {
                     </div>
                   )}
 
+                  {production.status === 'awaiting_art_review' && character.portrait_url && <label className="replace-image">Replace front view (PNG)<input type="file" accept="image/png" disabled={!!busy} onChange={e => { void replaceMedia(e.target.files?.[0], file => replaceReference(production.run_id, character.character_id, 'front', file)); e.currentTarget.value = '' }} /></label>}
                   <h2>{character.name}</h2>
+                  {character.art_reused && <span className="tag">Started from approved design</span>}
+                  {!!character.references?.length && <div className="character-references">
+                    {character.references.filter(ref => ref.view !== 'front').map(ref => <figure key={ref.view}>
+                      <a href={fresh(ref.url)} target="_blank" rel="noreferrer"><img src={fresh(ref.url)} alt={`${character.name} ${ref.view}`} loading="lazy" /></a>
+                      <figcaption>{ref.view === 'turnaround' ? 'Side & rear view sheet' : 'Expression sheet'}</figcaption>
+                      {production.status === 'awaiting_art_review' && <label className="replace-image">Replace PNG<input type="file" accept="image/png" disabled={!!busy} onChange={e => { void replaceMedia(e.target.files?.[0], file => replaceReference(production.run_id, character.character_id, ref.view, file)); e.currentTarget.value = '' }} /></label>}
+                    </figure>)}
+                  </div>}
 
+                  {production.status === 'awaiting_character_review' && !!designOptions[character.character_id]?.length && <div className="design-picker">
+                    <label>Character design<select value={selectedDesigns[character.character_id] || ''} disabled={!!busy} onChange={e => setSelectedDesigns(values => ({...values, [character.character_id]: e.target.value}))}>
+                      <option value="">Use this run's character profile</option>
+                      {designOptions[character.character_id].map(design => <option key={design.design_id} value={design.design_id}>{design.appearance.clothing} · {design.appearance.hair} ({design.design_id.slice(0, 6)})</option>)}
+                    </select></label>
+                    {designOptions[character.character_id].filter(design => design.design_id === selectedDesigns[character.character_id]).map(design => <figure key={design.design_id}>
+                      <img src={design.front_url} alt={`Approved design of ${character.name}`} />
+                      <figcaption>Reuse this approved appearance instead of the new profile below.</figcaption>
+                    </figure>)}
+                  </div>}
                   <p><strong>Hair:</strong> {character.hair}</p>
                   <p><strong>Eyes:</strong> {character.eyes}</p>
                   <p><strong>Body:</strong> {character.body_type}</p>
@@ -346,7 +403,7 @@ function App() {
                     disabled={!!busy}
                     onClick={() => handleReview(true)}
                   >
-                    Approve artwork
+                    Approve reference sheets
                   </button>
 
                   <button
@@ -381,9 +438,11 @@ function App() {
             )}
           </section>
         )}
+        {production?.asset_warning && <div className="error">{production.asset_warning}</div>}
         {production?.art_error && (
           <div className="error">
             Artwork generation failed: {production.art_error}
+            {production.status === 'art_failed' && <div className="actions"><button disabled={!!busy} onClick={() => handleReview(true)}>Retry missing reference images</button><button disabled={!!busy} onClick={() => handleReview(false)}>Stop</button></div>}
           </div>
         )}
         
@@ -432,6 +491,11 @@ function App() {
                   <span className="tag">{shot.shot_id}</span>
 
                   <h3>Scene {shot.scene_number}</h3>
+                  {shot.keyframe_url && <figure className="keyframe-preview">
+                    <a href={fresh(shot.keyframe_url)} target="_blank" rel="noreferrer"><img src={fresh(shot.keyframe_url)} alt={`Generated keyframe for ${shot.shot_id}`} loading="lazy" /></a>
+                    <figcaption>{shot.reference_kind === 'panel' ? `Original composition reference: panel ${shot.reference_panel}` : shot.reference_kind === 'character' ? 'Original reference: approved single-character front view' : shot.reference_kind === 'text' ? 'Original generation: text only' : 'Generated shot keyframe'}</figcaption>
+                    {production.status === 'awaiting_keyframe_review' && <label className="replace-image">Replace keyframe (PNG)<input type="file" accept="image/png" disabled={!!busy} onChange={e => { void replaceMedia(e.target.files?.[0], file => replaceKeyframe(production.run_id, shot.shot_id, file)); e.currentTarget.value = '' }} /></label>}
+                  </figure>}
 
                   <p className="muted">
                     {shot.shot_type.replaceAll('_', ' ')} ·
@@ -443,7 +507,7 @@ function App() {
                       {shot.reference_images.map((url, index) => (
                         <img
                           key={index}
-                          src={url}
+                          src={fresh(url)}
                           alt="Approved character reference"
                         />
                       ))}
@@ -481,6 +545,12 @@ function App() {
               ))}
             </div>
 
+            {production.status === 'awaiting_keyframe_review' && (
+              <div className="actions">
+                <button className="approve" disabled={!!busy} onClick={() => handleReview(true)}>Approve keyframes</button>
+                <button className="reject" disabled={!!busy} onClick={() => handleReview(false)}>Reject keyframes</button>
+              </div>
+            )}
             {production.status === 'awaiting_storyboard_review' && (
               <div className="actions">
                 <button
@@ -502,6 +572,8 @@ function App() {
             )}
           </section>
         )}
+        {production?.keyframe_error && <div className="error">Keyframe generation failed: {production.keyframe_error}{production.status === 'keyframe_failed' && <div className="actions"><button disabled={!!busy} onClick={() => handleReview(true)}>Retry missing keyframes</button><button disabled={!!busy} onClick={() => handleReview(false)}>Stop</button></div>}</div>}
+        {production?.keyframes_approved && production.storyboard && <AnimationWorkspace key={production.run_id} runId={production.run_id} storyboard={production.storyboard} />}
       </main>
     </div>
   )
