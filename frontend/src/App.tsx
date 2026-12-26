@@ -1,3 +1,4 @@
+import Memory from "./Memory"
 import { useState } from 'react'
 
 import {
@@ -9,6 +10,7 @@ import {
 import type { Production } from './api'
 
 function App() {
+  const [memory, setMemory] = useState(false)
   const [files, setFiles] = useState<File[]>([])
   const [production, setProduction] =
     useState<Production | null>(null)
@@ -105,15 +107,12 @@ function App() {
         <p className="muted">Production workspace</p>
 
         <h3>Pipeline</h3>
-        <div className="nav active">Production</div>
-        <div className="nav">Story Agent</div>
-
-        <p className="muted">
-          Character and animation stages coming later.
-        </p>
+        <button className={memory ? 'nav' : 'nav active'} onClick={() => setMemory(false)}>Production</button>
+        <button className={memory ? 'nav active' : 'nav'} onClick={() => setMemory(true)}>Series memory</button>
       </aside>
 
-      <main>
+      {memory && <Memory production={production} />}
+      <main hidden={memory}>
         <header>
           <div>
             <h1>Production Studio</h1>
