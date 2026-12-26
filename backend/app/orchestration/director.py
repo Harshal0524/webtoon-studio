@@ -18,6 +18,8 @@ from app.services.gpu_scheduler import GPUUnavailable
 
 from app.agents.storyboard import StoryboardAgent
 
+from app.agents.keyframe import KeyframeAgent
+
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 STORAGE_DIR = PROJECT_ROOT / "storage" / "production"
 
@@ -25,6 +27,7 @@ story_agent = StoryAgent()
 character_agent = CharacterAgent()
 art_agent = ArtAgent()
 storyboard_agent = StoryboardAgent()
+keyframe_agent = KeyframeAgent()
 
 async def storyboard_node(state: ProductionState) -> dict:
 
@@ -188,6 +191,54 @@ def art_review_node(state: ProductionState) -> dict:
             else "art_rejected"
         ),
     }
+
+async def keyframe_node(state: ProductionState) -> dict:
+
+    try:
+        run_id = state["run_id"]
+
+        storyboard = await keyframe_agent.run(
+            storyboard=state["storyboard"],
+            character_bible=state["character_bible"],
+            run_id=run_id,
+            run_directory=STORAGE_DIR / run_id,
+        )
+
+        return {
+            "storyboard": storyboard,
+            "status": "awaiting_keyframe_review",
+        }
+
+    except (
+        httpx.HTTPError,
+        GPUUnavailable,
+        RuntimeError,
+        TimeoutError,
+        OSError,
+        ValueError,
+    ) as exc:
+
+        return {
+            "status": "keyframe_failed",
+            "keyframe_error": str(exc),
+        }
+
+def keyframe_review_node(state: ProductionState) -> dict:
+
+    approved = interrupt({
+        "message": "Please review the generated keyframes.",
+        "storyboard": state["storyboard"],
+    })
+
+    return {
+        "keyframes_approved": approved,
+        "status": (
+            "keyframes_approved"
+            if approved
+            else "keyframes_rejected"
+        ),
+    }
+
 def build_graph(checkpointer):
 
     graph = StateGraph(ProductionState)
@@ -206,6 +257,9 @@ def build_graph(checkpointer):
 
     graph.add_node("storyboard", storyboard_node)
     graph.add_node("storyboard_review", storyboard_review_node)
+
+    graph.add_node("keyframe", keyframe_node)
+    graph.add_node("keyframe_review", keyframe_review_node)
 
     # Screenplay approval
     graph.add_conditional_edges(
@@ -287,7 +341,33 @@ def build_graph(checkpointer):
         },
     )
 
-    graph.add_edge("storyboard_review", END)
+    graph.add_conditional_edges(
+        "storyboard_review",
+        lambda state: (
+            "keyframe"
+            if state.get("storyboard_approved")
+            else "end"
+        ),
+        {
+            "keyframe": "keyframe",
+            "end": END,
+        },
+    )
+
+    graph.add_conditional_edges(
+        "keyframe",
+        lambda state: (
+            "end"
+            if state["status"] == "keyframe_failed"
+            else "review"
+        ),
+        {
+            "end": END,
+            "review": "keyframe_review",
+        },
+    )
+
+    graph.add_edge("keyframe_review", END)
 
     return graph.compile(checkpointer=checkpointer)
 

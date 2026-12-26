@@ -137,6 +137,8 @@ async def get_production(run_id: UUID):
         "storyboard": snapshot.values.get("storyboard"),
         "storyboard_approved": snapshot.values.get("storyboard_approved"),
         "storyboard_error": snapshot.values.get("storyboard_error"),
+        "keyframes_approved": snapshot.values.get("keyframes_approved"),
+    "keyframe_error": snapshot.values.get("keyframe_error"),
     }
 
 @router.post("/{run_id}/review")
@@ -184,6 +186,8 @@ async def review_production(
         "storyboard": snapshot.values.get("storyboard"),
         "storyboard_approved": snapshot.values.get("storyboard_approved"),
         "storyboard_error": snapshot.values.get("storyboard_error"),
+        "keyframes_approved": snapshot.values.get("keyframes_approved"),
+        "keyframe_error": snapshot.values.get("keyframe_error"),
     }
 
 @router.get("/{run_id}/characters/{character_id}/image")
@@ -212,6 +216,39 @@ async def get_character_image(
         raise HTTPException(
             status_code=404,
             detail="Character image not found.",
+        )
+
+    return FileResponse(
+        path=image_path,
+        media_type="image/png",
+    )
+
+@router.get("/{run_id}/shots/{shot_id}/keyframe")
+async def get_keyframe(
+    run_id: UUID,
+    shot_id: str,
+):
+
+    if not re.fullmatch(
+        r"shot_[0-9]{3,}",
+        shot_id,
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid shot ID.",
+        )
+
+    image_path = (
+        STORAGE_DIR
+        / str(run_id)
+        / "keyframes"
+        / f"{shot_id}.png"
+    )
+
+    if not image_path.is_file():
+        raise HTTPException(
+            status_code=404,
+            detail="Keyframe not found.",
         )
 
     return FileResponse(

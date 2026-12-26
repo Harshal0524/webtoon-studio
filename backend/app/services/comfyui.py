@@ -5,6 +5,7 @@ import time
 import httpx
 
 from app.services.gpu_scheduler import gpu_scheduler
+from uuid import uuid4
 
 COMFYUI_URL = "http://127.0.0.1:8188"
 CHECKPOINT = "sd_xl_base_1.0.safetensors"
@@ -88,12 +89,78 @@ def build_workflow(prompt: str) -> dict:
         }
     }
 
+async def upload_reference_image(
+    client: httpx.AsyncClient,
+    image_data: bytes,
+) -> str:
 
-async def _generate_image(prompt: str) -> bytes:
+    filename = f"{uuid4().hex}.png"
+
+    response = await client.post(
+        f"{COMFYUI_URL}/upload/image",
+        files={
+            "image": (
+                filename,
+                image_data,
+                "image/png",
+            )
+        },
+        data={
+            "type": "input",
+            "subfolder": "webtoon_studio",
+            "overwrite": "false",
+        },
+    )
+
+    response.raise_for_status()
+
+    result = response.json()
+
+    subfolder = result.get("subfolder", "")
+
+    if subfolder:
+        return f"{subfolder}/{result['name']}"
+
+    return result["name"]
+
+async def _generate_image(
+        prompt: str,
+        width: int = 768,
+        height: int = 768,
+        reference_image: bytes | None = None,
+        denoise: float = 0.65,
+) -> bytes:
 
     workflow = build_workflow(prompt)
 
+    workflow["4"]["inputs"]["width"] = width
+    workflow["4"]["inputs"]["height"] = height
+
     async with httpx.AsyncClient(timeout=60.0) as client:
+
+        if reference_image is not None:
+
+            uploaded_image = await upload_reference_image(
+                client,
+                reference_image,
+            )
+
+            workflow["8"] = {
+                "class_type": "LoadImage",
+                "inputs": {
+                    "image": uploaded_image,
+                },
+            }
+
+            workflow["4"] = {
+                "class_type": "VAEEncode",
+                "inputs": {
+                    "pixels": ["8", 0],
+                    "vae": ["1", 2],
+                },
+            }
+
+            workflow["5"]["inputs"]["denoise"] = denoise
 
         response = await client.post(
             f"{COMFYUI_URL}/prompt",
@@ -158,8 +225,20 @@ async def _generate_image(prompt: str) -> bytes:
 
     raise TimeoutError("ComfyUI generation timed out.")
 
-async def generate_image(prompt: str) -> bytes:
+async def generate_image(
+    prompt: str,
+    width: int = 768,
+    height: int = 768,
+    reference_image: bytes | None = None,
+    denoise: float = 0.65,
+) -> bytes:
 
     async with gpu_scheduler.reserve("comfyui"):
 
-        return await _generate_image(prompt)
+        return await _generate_image(
+            prompt=prompt,
+            width=width,
+            height=height,
+            reference_image=reference_image,
+            denoise=denoise,
+        )

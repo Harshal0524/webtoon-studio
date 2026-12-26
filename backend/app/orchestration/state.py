@@ -19,3 +19,6 @@ class ProductionState(TypedDict, total=False):
     storyboard: dict
     storyboard_approved: bool
     storyboard_error: str
+
+    keyframes_approved: bool
+    keyframe_error: str
