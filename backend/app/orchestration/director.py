@@ -14,6 +14,7 @@ from app.orchestration.state import ProductionState
 from app.agents.story import StoryAgent
 
 from app.agents.art import ArtAgent
+from app.services.character_assets import publish_approved
 from app.services.gpu_scheduler import GPUUnavailable
 
 from app.agents.storyboard import StoryboardAgent
@@ -22,6 +23,7 @@ from app.agents.keyframe import KeyframeAgent
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 STORAGE_DIR = PROJECT_ROOT / "storage" / "production"
+CHARACTER_LIBRARY = PROJECT_ROOT / "storage" / "characters_2d"
 
 story_agent = StoryAgent()
 character_agent = CharacterAgent()
@@ -131,20 +133,17 @@ async def character_node(state: ProductionState) -> dict:
         }
 
 def character_review_node(state: ProductionState) -> dict:
-
-    approved = interrupt({
-        "message": "Please review the character bible.",
+    decision = interrupt({
+        "message": "Please review the character bible and optional approved designs.",
         "character_bible": state["character_bible"],
     })
-
-    return {
-        "characters_approved": approved,
-        "status": (
-            "characters_approved"
-            if approved
-            else "characters_rejected"
-        ),
-    }
+    # Existing checkpoints and older clients still resume with a boolean.
+    approved = decision.get("approved", False) if isinstance(decision, dict) else decision
+    result = {"characters_approved": approved,
+              "status": "characters_approved" if approved else "characters_rejected"}
+    if approved and isinstance(decision, dict):
+        result["character_bible"] = decision["character_bible"]
+    return result
 
 async def art_node(state: ProductionState) -> dict:
 
@@ -155,6 +154,8 @@ async def art_node(state: ProductionState) -> dict:
             character_bible=state["character_bible"],
             run_id=run_id,
             run_directory=STORAGE_DIR / run_id,
+            series=state.get("series", ""),
+            library=CHARACTER_LIBRARY,
         )
 
         return {
@@ -183,7 +184,16 @@ def art_review_node(state: ProductionState) -> dict:
         "character_bible": state["character_bible"],
     })
 
+    warning = None
+    if approved:
+        try:
+            publish_approved(CHARACTER_LIBRARY, state.get("series", ""), state["run_id"],
+                             STORAGE_DIR / state["run_id"], state["character_bible"])
+        except (OSError, ValueError, TypeError) as exc:
+            warning = f"Approved artwork remains available in this run; library save failed: {exc}"
+
     return {
+        "asset_warning": warning,
         "art_approved": approved,
         "status": (
             "art_approved"
@@ -239,6 +249,14 @@ def keyframe_review_node(state: ProductionState) -> dict:
         ),
     }
 
+def media_retry_node(state: ProductionState, stage: str) -> dict:
+    retry = interrupt({"message": f"{stage} generation failed. Retry or stop?",
+                       "error": state.get(f"{stage}_error")})
+    if retry:
+        return {"status": f"retrying_{stage}", f"{stage}_error": None}
+    return {"status": f"{stage}_cancelled"}
+
+
 def build_graph(checkpointer):
 
     graph = StateGraph(ProductionState)
@@ -251,6 +269,7 @@ def build_graph(checkpointer):
 
     graph.add_node("art", art_node)
     graph.add_node("art_review", art_review_node)
+    graph.add_node("art_retry", lambda state: media_retry_node(state, "art"))
 
     graph.add_edge(START, "story")
     graph.add_edge("story", "review")
@@ -260,6 +279,7 @@ def build_graph(checkpointer):
 
     graph.add_node("keyframe", keyframe_node)
     graph.add_node("keyframe_review", keyframe_review_node)
+    graph.add_node("keyframe_retry", lambda state: media_retry_node(state, "keyframe"))
 
     # Screenplay approval
     graph.add_conditional_edges(
@@ -305,15 +325,12 @@ def build_graph(checkpointer):
     graph.add_conditional_edges(
         "art",
         lambda state: (
-            "end"
-            if state["status"] == "art_failed"
-            else "review"
+            "retry" if state["status"] == "art_failed" else "review"
         ),
-        {
-            "end": END,
-            "review": "art_review",
-        },
+        {"retry": "art_retry", "review": "art_review"},
     )
+    graph.add_conditional_edges("art_retry", lambda state: "art" if state["status"] == "retrying_art" else "end",
+                                {"art": "art", "end": END})
 
     graph.add_conditional_edges(
         "art_review",
@@ -357,15 +374,12 @@ def build_graph(checkpointer):
     graph.add_conditional_edges(
         "keyframe",
         lambda state: (
-            "end"
-            if state["status"] == "keyframe_failed"
-            else "review"
+            "retry" if state["status"] == "keyframe_failed" else "review"
         ),
-        {
-            "end": END,
-            "review": "keyframe_review",
-        },
+        {"retry": "keyframe_retry", "review": "keyframe_review"},
     )
+    graph.add_conditional_edges("keyframe_retry", lambda state: "keyframe" if state["status"] == "retrying_keyframe" else "end",
+                                {"keyframe": "keyframe", "end": END})
 
     graph.add_edge("keyframe_review", END)
 

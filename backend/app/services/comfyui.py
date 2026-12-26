@@ -1,6 +1,8 @@
 import asyncio
 import secrets
+import os
 import time
+from contextlib import asynccontextmanager
 
 import httpx
 
@@ -8,7 +10,7 @@ from app.services.gpu_scheduler import gpu_scheduler
 from uuid import uuid4
 
 COMFYUI_URL = "http://127.0.0.1:8188"
-CHECKPOINT = "sd_xl_base_1.0.safetensors"
+CHECKPOINT = os.getenv("WEBTOON_IMAGE_CHECKPOINT", "sd_xl_base_1.0.safetensors")
 
 
 async def get_system_stats() -> dict:
@@ -24,7 +26,7 @@ async def get_system_stats() -> dict:
         return response.json()
 
 
-def build_workflow(prompt: str) -> dict:
+def build_workflow(prompt: str, seed: int | None = None) -> dict:
 
     return {
         "1": {
@@ -61,7 +63,7 @@ def build_workflow(prompt: str) -> dict:
         "5": {
             "class_type": "KSampler",
             "inputs": {
-                "seed": secrets.randbelow(2**32),
+                "seed": secrets.randbelow(2**32) if seed is None else seed,
                 "steps": 20,
                 "cfg": 7.0,
                 "sampler_name": "euler",
@@ -129,9 +131,10 @@ async def _generate_image(
         height: int = 768,
         reference_image: bytes | None = None,
         denoise: float = 0.65,
+        seed: int | None = None,
 ) -> bytes:
 
-    workflow = build_workflow(prompt)
+    workflow = build_workflow(prompt, seed=seed)
 
     workflow["4"]["inputs"]["width"] = width
     workflow["4"]["inputs"]["height"] = height
@@ -231,6 +234,7 @@ async def generate_image(
     height: int = 768,
     reference_image: bytes | None = None,
     denoise: float = 0.65,
+    seed: int | None = None,
 ) -> bytes:
 
     async with gpu_scheduler.reserve("comfyui"):
@@ -241,4 +245,11 @@ async def generate_image(
             height=height,
             reference_image=reference_image,
             denoise=denoise,
+            seed=seed,
         )
+
+@asynccontextmanager
+async def image_generation_session():
+    """One GPU reservation for a serial image batch, not one model reload per image."""
+    async with gpu_scheduler.reserve("comfyui"):
+        yield _generate_image

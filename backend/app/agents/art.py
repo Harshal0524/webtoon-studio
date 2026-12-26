@@ -1,94 +1,86 @@
+"""Generate compact 2D reference sets, with a shared front-view anchor."""
 import copy
-import re
-
+from io import BytesIO
+from contextlib import AsyncExitStack
 from pathlib import Path
 
-from app.services.comfyui import generate_image
+from PIL import Image, ImageOps
+
+from app.services.comfyui import image_generation_session
+from app.services.character_assets import (VIEWS, appearance, atomic_bytes, character_path,
+                                            check_png, design_id, reuse, seed_for)
+
+SIZE = 768
+
+
+def reference_png(data, size=(SIZE, SIZE)):
+    with Image.open(BytesIO(data)) as image:
+        image = ImageOps.pad(ImageOps.exif_transpose(image).convert("RGB"), size,
+                             method=Image.Resampling.LANCZOS, color=(255, 255, 255))
+        output = BytesIO()
+        image.save(output, format="PNG")
+        return output.getvalue()
 
 
 class ArtAgent:
-
     def __init__(self):
         self.name = "Art Agent"
 
-    def build_character_prompt(
-        self,
-        character: dict,
-    ) -> str:
+    def build_character_prompt(self, character: dict, view="front") -> str:
+        details = appearance(character)
+        description = "; ".join(f"{k}: {', '.join(v) if isinstance(v, list) else v}"
+                                for k, v in details.items())
+        views = {
+            "front": "one full-body character, exact front view, neutral standing pose, feet visible",
+            "turnaround": "two clean full-body views of the SAME character, side profile on left, rear view on right, separated, equal scale",
+            "expressions": "three head-and-shoulder portraits of the SAME character, neutral, happy, concerned, separated, identical hairstyle and outfit",
+        }
+        return ("Professional original 2D anime character reference, clean line art, flat cel shading, "
+                "consistent proportions, plain white background, no text or labels, "
+                f"{views[view]}. Maintain these specific features and outfit: {description}.")
 
-        details = [
-            character["visual_description"],
-            f"Hair: {character['hair']}",
-            f"Eyes: {character['eyes']}",
-            f"Body type: {character['body_type']}",
-            f"Clothing: {character['clothing']}",
-            *character["distinguishing_features"],
-        ]
-
-        appearance = ", ".join(details)
-
-        return (
-            "Professional 2D anime character design, "
-            "single character, full body portrait, "
-            "standing in a neutral pose, "
-            "clean line art, cel shading, "
-            "consistent proportions, "
-            "plain white background, "
-            f"{appearance}"
-        )
-
-    async def run(
-        self,
-        character_bible: dict,
-        run_id: str,
-        run_directory: Path,
-    ) -> dict:
-
+    async def run(self, character_bible: dict, run_id: str, run_directory: Path,
+                  series: str = "", library: Path | None = None) -> dict:
         bible = copy.deepcopy(character_bible)
-
-        output_directory = run_directory / "characters"
-
-        output_directory.mkdir(
-            parents=True,
-            exist_ok=True,
-        )
-
-        for character in bible["characters"]:
-
-            character_id = character["character_id"]
-
-            if not re.fullmatch(
-                r"char_[0-9]{3,}",
-                character_id,
-            ):
-                raise ValueError("Invalid character ID.")
-
-            prompt = self.build_character_prompt(character)
-
-            image_path = (
-                output_directory / f"{character_id}.png"
-            )
-
-            if not image_path.exists():
-
-                image_data = await generate_image(prompt)
-
-                if not image_data.startswith(b"\x89PNG\r\n\x1a\n"):
-                    raise RuntimeError(
-                        "ComfyUI did not return a PNG image."
-                    )
-
-                temporary_path = image_path.with_suffix(".tmp")
-
-                temporary_path.write_bytes(image_data)
-
-                temporary_path.replace(image_path)
-
-            character["image_prompt"] = prompt
-
-            character["portrait_url"] = (
-                f"/api/production/{run_id}"
-                f"/characters/{character_id}/image"
-            )
-
+        output = run_directory / "characters"
+        output.mkdir(parents=True, exist_ok=True)
+        async with AsyncExitStack() as stack:
+            generate = None
+            for character in bible["characters"]:
+                character_id = character["character_id"]
+                key = design_id(series or run_id, character)
+                reused = bool(series and library is not None and reuse(library, key, output, character_id))
+                # A per-run receipt prevents using old or partial artwork for a changed design.
+                front_path = character_path(output, character_id, "front")
+                receipt = front_path.with_suffix(".design")
+                if not reused and (not receipt.is_file() or receipt.read_text().strip() != key):
+                    for view in VIEWS:
+                        character_path(output, character_id, view).unlink(missing_ok=True)
+                if not reused:
+                    for view in VIEWS:
+                        path = character_path(output, character_id, view)
+                        if path.is_file():
+                            try:
+                                check_png(path.read_bytes())
+                                continue
+                            except (OSError, ValueError):
+                                path.unlink()
+                        anchor = reference_png(front_path.read_bytes()) if view != "front" else None
+                        if generate is None:
+                            generate = await stack.enter_async_context(image_generation_session())
+                        image = await generate(prompt=self.build_character_prompt(character, view),
+                            width=SIZE, height=SIZE, reference_image=anchor,
+                            denoise=0.82 if view == "turnaround" else 0.72,
+                            seed=seed_for(key, view))
+                        atomic_bytes(path, check_png(image))
+                        # Each completed view can be reused after a retry within this run.
+                        atomic_bytes(receipt, key.encode())
+                else:
+                    atomic_bytes(receipt, key.encode())
+                character["design_id"] = key
+                character["art_reused"] = reused
+                character["image_prompt"] = self.build_character_prompt(character)
+                base = f"/api/production/{run_id}/characters/{character_id}"
+                character["portrait_url"] = f"{base}/image"
+                character["references"] = [{"view": view, "url": f"{base}/references/{view}"} for view in VIEWS]
         return bible

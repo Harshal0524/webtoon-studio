@@ -23,6 +23,7 @@ export interface Screenplay {
 
 export interface Production {
   run_id: string
+  series?: string
   status: string
   screenplay: Screenplay | null
   approved?: boolean | null
@@ -31,9 +32,12 @@ export interface Production {
   character_error?: string | null
   art_approved?: boolean | null
   art_error?: string | null
+  asset_warning?: string | null
   storyboard?: Storyboard | null
   storyboard_approved?: boolean | null
   storyboard_error?: string | null
+  keyframes_approved?: boolean | null
+  keyframe_error?: string | null
 }
 
 export interface CharacterProfile {
@@ -50,6 +54,9 @@ export interface CharacterProfile {
   uncertainties: string[]
   portrait_url?: string
   image_prompt?: string
+  design_id?: string
+  art_reused?: boolean
+  references?: { view: string; url: string }[]
 }
 
 export interface CharacterBible {
@@ -69,6 +76,10 @@ export interface StoryboardShot {
   keyframe_prompt: string
   motion_prompt: string
   reference_images: string[]
+  keyframe_url?: string
+  reference_kind?: "panel" | "character" | "text"
+  reference_panel?: number | null
+  reference_character?: string | null
 }
 
 export interface Storyboard {
@@ -96,8 +107,9 @@ export async function request<T>(
   return response.json()
 }
 
-export function startProduction(files: File[]) {
+export function startProduction(files: File[], series = "") {
   const formData = new FormData()
+  formData.append('series', series.trim())
 
   files.forEach(file => {
     formData.append('files', file)
@@ -117,7 +129,8 @@ export function getProduction(runId: string) {
 
 export function reviewProduction(
   runId: string,
-  approved: boolean
+  approved: boolean,
+  reuseDesigns: Record<string, string> = {}
 ) {
   return request<Production>(
     `/api/production/${encodeURIComponent(runId)}/review`,
@@ -126,7 +139,50 @@ export function reviewProduction(
       headers: {
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ approved }),
+      body: JSON.stringify({ approved, reuse_designs: reuseDesigns }),
     }
   )
+}
+export interface AnimationStatus {
+  ffmpeg_available: boolean
+  video_workflow: { configured: boolean; message: string }
+  preview_url: string | null
+  preview: { duration_seconds: number; generated_shots: number; shots: { shot_id: string; mode: string; duration_seconds: number; source_duration: number | null }[] } | null
+  motion_urls: Record<string, string>
+}
+
+export function getAnimation(runId: string) {
+  return request<AnimationStatus>(`/api/production/${encodeURIComponent(runId)}/animation`)
+}
+
+export function buildPreview(runId: string, useMotion: boolean) {
+  return request<AnimationStatus>(`/api/production/${encodeURIComponent(runId)}/animation/preview`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ use_motion: useMotion }),
+  })
+}
+
+export function generateMotion(runId: string, shotId: string, regenerate = false) {
+  return request<AnimationStatus>(`/api/production/${encodeURIComponent(runId)}/shots/${encodeURIComponent(shotId)}/motion`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ regenerate }),
+  })
+}
+
+export function replaceReference(runId: string, characterId: string, view: string, file: File) {
+  const body = new FormData(); body.append('file', file)
+  return request<{ replaced: string }>(`/api/production/${encodeURIComponent(runId)}/characters/${encodeURIComponent(characterId)}/references/${encodeURIComponent(view)}`, { method: 'POST', body })
+}
+
+export function replaceKeyframe(runId: string, shotId: string, file: File) {
+  const body = new FormData(); body.append('file', file)
+  return request<{ replaced: string }>(`/api/production/${encodeURIComponent(runId)}/shots/${encodeURIComponent(shotId)}/keyframe`, { method: 'POST', body })
+}
+
+export interface ApprovedDesign {
+  design_id: string
+  appearance: { hair: string; eyes: string; body_type: string; clothing: string; visual_description: string; distinguishing_features: string[] }
+  front_url: string
+}
+
+export function getApprovedDesigns(runId: string) {
+  return request<Record<string, ApprovedDesign[]>>(`/api/production/${encodeURIComponent(runId)}/character-library`)
 }
