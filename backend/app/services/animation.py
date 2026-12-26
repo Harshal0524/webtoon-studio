@@ -104,6 +104,28 @@ def camera_filter(camera, frames):
     return filt, mode
 
 
+def render_shot(run_directory, shot, target, use_motion=True):
+    """Render one exact-duration, silent 24-fps shot without altering source files."""
+    duration = shot["duration_seconds"]
+    frames = duration * FPS
+    source = shot_file(run_directory, shot["shot_id"], "motion")
+    if use_motion and source.is_file():
+        metadata = probe_video(source)
+        filt = (f"fps={FPS},scale={WIDTH}:{HEIGHT}:force_original_aspect_ratio=decrease,"
+                f"pad={WIDTH}:{HEIGHT}:(ow-iw)/2:(oh-ih)/2,setsar=1,"
+                f"tpad=stop_mode=clone:stop_duration={duration},trim=duration={duration},setpts=PTS-STARTPTS")
+        mode = "generated_motion"
+    else:
+        source = shot_file(run_directory, shot["shot_id"], "keyframe")
+        filt, mode = camera_filter(shot.get("camera_movement", ""), frames)
+        metadata = None
+    run_ffmpeg(["-i", source, "-an", "-vf", filt, "-frames:v", frames,
+                 "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "fast", "-crf", 23,
+                 "-threads", 2, target])
+    return {"shot_id": shot["shot_id"], "mode": mode, "duration_seconds": duration,
+            "source_duration": metadata["duration_seconds"] if metadata else None}
+
+
 def render_preview(run_directory, storyboard, use_motion=True, *, output_directory=None):
     shots, total = validate_shots(storyboard)
     run_directory = Path(run_directory)
@@ -118,25 +140,8 @@ def render_preview(run_directory, storyboard, use_motion=True, *, output_directo
     with TemporaryDirectory(dir=target) as temp:
         folder = Path(temp)
         for i, shot in enumerate(shots):
-            duration = shot["duration_seconds"]
-            frames = duration * FPS
-            source = shot_file(run_directory, shot["shot_id"], "motion")
-            if use_motion and source.is_file():
-                metadata = probe_video(source)
-                filt = (f"fps={FPS},scale={WIDTH}:{HEIGHT}:force_original_aspect_ratio=decrease,"
-                        f"pad={WIDTH}:{HEIGHT}:(ow-iw)/2:(oh-ih)/2,setsar=1,"
-                        f"tpad=stop_mode=clone:stop_duration={duration},trim=duration={duration},setpts=PTS-STARTPTS")
-                mode = "generated_motion"
-            else:
-                source = shot_file(run_directory, shot["shot_id"], "keyframe")
-                filt, mode = camera_filter(shot.get("camera_movement", ""), frames)
-                metadata = None
             path = folder / f"{i:04d}.mp4"
-            run_ffmpeg(["-i", source, "-an", "-vf", filt, "-frames:v", frames,
-                         "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "fast", "-crf", 23,
-                         "-threads", 2, path])
-            modes.append({"shot_id": shot["shot_id"], "mode": mode,
-                          "duration_seconds": duration, "source_duration": metadata["duration_seconds"] if metadata else None})
+            modes.append(render_shot(run_directory, shot, path, use_motion))
         playlist = folder / "concat.txt"
         playlist.write_text("".join(f"file '{i:04d}.mp4'\n" for i in range(len(shots))))
         result = folder / "preview.mp4"

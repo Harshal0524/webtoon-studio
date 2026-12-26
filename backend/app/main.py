@@ -5,6 +5,7 @@ from app.api.story import router as story_router
 from app.api.production import router as production_router
 from app.api.animation import router as animation_router
 from app.api.dialogue import router as dialogue_router
+from app.api.finishing import router as finishing_router
 from app.api.comfyui import router as comfyui_router
 
 import httpx
@@ -31,6 +32,7 @@ app.include_router(story_router)
 app.include_router(production_router)
 app.include_router(animation_router)
 app.include_router(dialogue_router)
+app.include_router(finishing_router)
 app.include_router(comfyui_router)
 app.include_router(gpu_router)
 app.include_router(memory_router)

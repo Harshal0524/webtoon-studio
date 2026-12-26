@@ -260,3 +260,50 @@ export function buildDubbedPreview(runId: string, useMotion: boolean) {
     body: JSON.stringify({ use_motion: useMotion }),
   })
 }
+
+export interface MouthRect { x: number; y: number; width: number; height: number }
+export interface MouthPlacement {
+  id: string; shot_id: string; speaker: string; rect: MouthRect | null; atlas_url: string | null
+}
+export interface SoundAsset { id: string; name: string; kind: 'music' | 'sfx'; duration_seconds: number; url: string }
+export interface SoundTrack { asset_id: string; start_seconds: number; shot_id: string | null; gain: number; loop: boolean }
+export interface FinishOptions {
+  use_motion: boolean; generate_missing_motion: boolean; include_dialogue: boolean; generate_missing_dialogue: boolean
+  lip_sync: 'off' | 'sprites' | 'musetalk'; lip_shots: string[]
+  interpolation: 'off' | 'rife' | 'duplicate'; upscale: 'off' | 'realesrgan'
+  resolution: 'preview' | '1080p'; voice_gain: number; tracks: SoundTrack[]
+}
+interface EngineAvailability { configured: boolean; message: string }
+export interface FinishStatus {
+  rife: EngineAvailability; realesrgan: EngineAvailability; musetalk: EngineAvailability
+  ffmpeg_available: boolean; voice_tools: { voice: EngineAvailability; mouth_cues: EngineAvailability }
+  dialogue_ready: boolean; cues_ready: boolean; dialogue_lines: number; motion_engine: EngineAvailability; motion_shots: number; shot_count: number
+  placements: MouthPlacement[]; audio: SoundAsset[]
+  job: { id: string; state: string; message: string; completed: number; total: number; updated_at: string } | null
+  latest: { revision: string; created_at: string; duration_seconds: number; width: number; height: number; fps: number;
+    dialogue_revision: string | null; lip_synced_shots: number; speaking_shots: number; options: FinishOptions;
+    shots: { shot_id: string; mode: string; duration_seconds: number; original_seconds: number; start_seconds: number }[];
+    video_url: string; audio_url: string; subtitles_url: string | null; report_url: string } | null
+}
+function finishPath(runId: string) { return `/api/production/${encodeURIComponent(runId)}/finish` }
+export function getFinish(runId: string) { return request<FinishStatus>(finishPath(runId)) }
+export function renderFinal(runId: string, options: FinishOptions) {
+  return request<FinishStatus>(`${finishPath(runId)}/render`, { method: 'POST',
+    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(options) })
+}
+export function saveMouth(runId: string, id: string, rect: MouthRect, file?: File) {
+  const body = new FormData()
+  Object.entries(rect).forEach(([key, value]) => body.append(key, String(value)))
+  if (file) body.append('file', file)
+  return request<FinishStatus>(`${finishPath(runId)}/mouths/${encodeURIComponent(id)}`, { method: 'PUT', body })
+}
+export function removeMouth(runId: string, id: string) {
+  return request<FinishStatus>(`${finishPath(runId)}/mouths/${encodeURIComponent(id)}`, { method: 'DELETE' })
+}
+export function uploadSound(runId: string, file: File, kind: 'music' | 'sfx') {
+  const body = new FormData(); body.append('file', file); body.append('kind', kind)
+  return request<FinishStatus>(`${finishPath(runId)}/audio`, { method: 'POST', body })
+}
+export function removeSound(runId: string, id: string) {
+  return request<FinishStatus>(`${finishPath(runId)}/audio/${encodeURIComponent(id)}`, { method: 'DELETE' })
+}

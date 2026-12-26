@@ -3,6 +3,7 @@ All AI image/text calls are mocked; FFmpeg uses real images in the preview test.
 """
 import importlib.util
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
@@ -63,6 +64,7 @@ class ProductionGraphTests(unittest.TestCase):
                 approve(run, "awaiting_keyframe_review")
                 self.assertEqual(client.get(run + "/animation").status_code, 409)
                 self.assertEqual(client.get(run + "/dialogue").status_code, 409)
+                self.assertEqual(client.get(run + "/finish").status_code, 409)
                 approve(run, "keyframes_approved")
                 voice_status = client.get(run + "/dialogue")
                 voice_status.raise_for_status()
@@ -73,6 +75,19 @@ class ProductionGraphTests(unittest.TestCase):
                     rendered.raise_for_status()
                     self.assertEqual(rendered.json()["preview"]["duration_seconds"], 1)
                     self.assertEqual(client.get(run + "/animation/preview").status_code, 200)
+                    finish = client.get(run + "/finish")
+                    finish.raise_for_status()
+                    self.assertEqual(finish.json()["shot_count"], 1)
+                    queued = client.post(run + "/finish/render", json={"include_dialogue": False, "resolution": "preview"})
+                    queued.raise_for_status()
+                    for _ in range(60):
+                        state = client.get(run + "/finish").json()
+                        if state["job"]["state"] not in ("queued", "running"):
+                            break
+                        time.sleep(0.5)
+                    self.assertEqual(state["job"]["state"], "completed", state["job"])
+                    self.assertEqual(client.get(state["latest"]["video_url"]).status_code, 200)
+
                 run2 = start()
                 approve(run2, "awaiting_character_review")
                 options = client.get(run2 + "/character-library").json()["char_001"]

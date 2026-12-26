@@ -18,6 +18,7 @@ MANAGED_MODELS = {
 MIN_FREE_VRAM = {
     "ollama": 6000,
     "comfyui": 7000,
+    "postprocess": 7000,
 }
 
 
@@ -189,6 +190,15 @@ class GPUScheduler:
 
             if engine == "ollama":
                 await self.release_comfyui(client)
+            elif engine == "postprocess":
+                # Optional external CUDA/Vulkan tools share the studio GPU lock.
+                # A stopped Ollama/ComfyUI service is fine; a running unknown model is not.
+                try:
+                    await self.release_ollama(client)
+                except httpx.ConnectError:
+                    pass
+                await self.release_comfyui(client)
+                await self.wait_for_memory(engine)
             elif engine == "comfyui":
                 await self.release_ollama(client)
                 await self.wait_for_comfyui(client)
